@@ -57,11 +57,7 @@ func BuildPlan(run int) Plan {
 
 	top10 := mock.TopN(scoredAll, 10)
 	cand := mock.TopN(scoredAll, 20)
-	candItems := make([]mock.Headline, len(cand))
-	for i, c := range cand {
-		candItems[i] = c.Headline
-	}
-	p.Texts["items.editor"] = prompts.ItemsBlock(mock.ToPromptItems(candItems))
+	p.Texts["items.editor"] = prompts.ScoredBlock(mock.ToScoredPromptItems(cand))
 	p.Texts["out.digest"] = mock.DigestMarkdown(run, top10, false)
 	p.Calls = append(p.Calls, Call{Arch: "swarm", Name: "editor: top 20 to briefing", In: []string{"sys.editor", "items.editor"}, Out: []string{"out.digest"}})
 
@@ -350,7 +346,7 @@ func Markdown(p Plan, c Counts, t map[string]Tally, rs []Result, tokenizerNote s
 	w("| Source of difference | Tokens | Side |")
 	w("|---|---:|---|")
 	w("| System prompt sent %d times instead of once | +%s | input |", S.Calls, thousands(sysRepeat))
-	w("| Editor re-reads the 20 shortlisted items the analysts already read | +%s | input |", thousands(editorReread))
+	w("| Editor re-reads the 20 shortlisted items the analysts already read, now with their scores | +%s | input |", thousands(editorReread))
 	w("| Analysts write one JSON score line per item | +%s | output |", thousands(scoreOut))
 	w("| Item text split across calls versus one block | %+d | input |", itemsDelta)
 	w("")

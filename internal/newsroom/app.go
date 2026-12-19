@@ -10,6 +10,7 @@ import (
 	"ergo.services/ergo/gen"
 
 	"github.com/nds9702/ergo_newsletter/internal/events"
+	"github.com/nds9702/ergo_newsletter/internal/llm"
 	"github.com/nds9702/ergo_newsletter/internal/mock"
 )
 
@@ -100,6 +101,12 @@ type Options struct {
 	Location *time.Location // cron timezone, default Europe/Zurich
 	Verbose  bool           // keep Ergo's own console logger on
 	Deadline time.Duration  // editor waits this long for batches
+
+	// Model, when set, makes the analysts and the editor call a real model.
+	// The scouts still produce fictional headlines.
+	Model       llm.Client
+	CallTimeout time.Duration // upper bound for one live call including retries
+	BudgetUSD   float64       // shown on the dashboards; enforced by llm.WithBudget
 }
 
 // Newsroom is a running node plus its telemetry hub.
@@ -125,7 +132,12 @@ func Start(o Options) (*Newsroom, error) {
 		}
 	}
 	hub := events.NewHub(Topology())
-	env := &Env{Hub: hub, Speed: o.Speed, OutDir: o.OutDir, Deadline: o.Deadline}
+	env := &Env{Hub: hub, Speed: o.Speed, OutDir: o.OutDir, Deadline: o.Deadline, Model: o.Model, CallTimeout: o.CallTimeout}
+	if o.Model != nil {
+		i := o.Model.Info()
+		hub.SetMode(events.ModeInfo{Live: true, Provider: i.Provider, Model: i.ModelID, Region: i.Region, BudgetUSD: o.BudgetUSD})
+		env.Speed = 1 // real latency is real: never scale it
+	}
 
 	nopts := gen.NodeOptions{
 		Applications: []gen.ApplicationBehavior{createApplication(env)},

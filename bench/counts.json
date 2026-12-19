@@ -5,9 +5,9 @@
     "words": 3062
   },
   "items.editor": {
-    "chars": 4173,
-    "ergo": 987,
-    "words": 607
+    "chars": 5554,
+    "ergo": 1298,
+    "words": 844
   },
   "items.scout-5g-network": {
     "chars": 3443,
@@ -80,9 +80,9 @@
     "words": 76
   },
   "sys.editor": {
-    "chars": 471,
-    "ergo": 99,
-    "words": 82
+    "chars": 570,
+    "ergo": 121,
+    "words": 100
   },
   "sys.monolith": {
     "chars": 653,

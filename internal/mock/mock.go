@@ -210,6 +210,18 @@ func ToPromptItems(items []Headline) []prompts.Item {
 	return out
 }
 
+func ToScoredPromptItems(items []Scored) []prompts.ScoredItem {
+	out := make([]prompts.ScoredItem, len(items))
+	for i, it := range items {
+		out[i] = prompts.ScoredItem{
+			Item:  prompts.Item{ID: it.ID, Source: it.Source, Title: it.Title, Snippet: it.Snippet},
+			Score: it.Score,
+			Why:   it.Why,
+		}
+	}
+	return out
+}
+
 // AnalystOutput renders what the analyst model would reply: one JSON line per item.
 func AnalystOutput(scored []Scored) string {
 	var b strings.Builder

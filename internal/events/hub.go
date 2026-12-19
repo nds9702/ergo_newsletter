@@ -110,8 +110,18 @@ type NodeInfo struct {
 	started  bool
 }
 
+// ModeInfo says whether the Newsroom is calling a real model.
+type ModeInfo struct {
+	Live      bool    `json:"live"`
+	Provider  string  `json:"provider,omitempty"`
+	Model     string  `json:"model,omitempty"`
+	Region    string  `json:"region,omitempty"`
+	BudgetUSD float64 `json:"budgetUSD,omitempty"`
+}
+
 // Snapshot is the full state a new client needs to catch up.
 type Snapshot struct {
+	Mode     ModeInfo   `json:"mode"`
 	Topology Topology   `json:"topology"`
 	Nodes    []NodeInfo `json:"nodes"`
 	Totals   Totals     `json:"totals"`
@@ -124,6 +134,7 @@ type Hub struct {
 	seq    uint64
 	run    int
 	subs   map[chan Event]struct{}
+	mode   ModeInfo
 	topo   Topology
 	nodes  map[string]*NodeInfo
 	totals Totals
@@ -158,10 +169,18 @@ func (h *Hub) Subscribe() (<-chan Event, func()) {
 	}
 }
 
+// SetMode records whether the model behind the agents is real. Call it before
+// the first client connects.
+func (h *Hub) SetMode(m ModeInfo) {
+	h.mu.Lock()
+	h.mode = m
+	h.mu.Unlock()
+}
+
 func (h *Hub) Snapshot() Snapshot {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	s := Snapshot{Topology: h.topo, Totals: h.totals}
+	s := Snapshot{Topology: h.topo, Totals: h.totals, Mode: h.mode}
 	for _, spec := range h.topo.Nodes {
 		s.Nodes = append(s.Nodes, *h.nodes[spec.Name])
 	}
@@ -277,8 +296,9 @@ func (h *Hub) Tokens(node string, in, out int) {
 	h.publishLocked(Event{Kind: KindTokens, Node: node, In: in, Out: out, Totals: h.totalsCopy()})
 }
 
-// Digest books a finished run together with what one big prompt would have used.
-func (h *Hub) Digest(run int, items []DigestItem, degraded bool, monoIn, monoOut int) {
+// Digest books a finished run together with what one big prompt would have
+// used. text is the full briefing in markdown.
+func (h *Hub) Digest(run int, items []DigestItem, text string, degraded bool, monoIn, monoOut int) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.totals.Digests++
@@ -289,5 +309,5 @@ func (h *Hub) Digest(run int, items []DigestItem, degraded bool, monoIn, monoOut
 		h.totals.LastRunSec = time.Since(at).Seconds()
 		delete(h.runAt, run)
 	}
-	h.publishLocked(Event{Kind: KindDigest, Run: run, Items: items, Degraded: degraded, Totals: h.totalsCopy()})
+	h.publishLocked(Event{Kind: KindDigest, Run: run, Items: items, Text: text, Degraded: degraded, Totals: h.totalsCopy()})
 }

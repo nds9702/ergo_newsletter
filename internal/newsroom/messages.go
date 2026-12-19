@@ -33,6 +33,13 @@ type MessageScored struct {
 	Scored []mock.Scored
 }
 
+// MessageBatchFailed tells the editor that one source's batch will never
+// arrive (a live model call failed), so it need not wait for the deadline.
+type MessageBatchFailed struct {
+	Run    int
+	Source string
+}
+
 // MessageCrash makes an actor terminate abnormally (chaos engineering).
 type MessageCrash struct{ Reason string }
 

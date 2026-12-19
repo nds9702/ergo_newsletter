@@ -58,12 +58,24 @@ func TestSnapshotKeepsLastLogsAndDigest(t *testing.T) {
 	for i := 0; i < 100; i++ {
 		h.Logf("info", "a", "line %d", i)
 	}
-	h.Digest(1, []DigestItem{{Rank: 1, Title: "x"}}, false, 10, 5)
+	h.Digest(1, []DigestItem{{Rank: 1, Title: "x"}}, "# briefing", false, 10, 5)
 	s := h.Snapshot()
 	if len(s.Logs) != 60 {
 		t.Fatalf("kept %d logs, want 60", len(s.Logs))
 	}
-	if s.Digest == nil || len(s.Digest.Items) != 1 || s.Totals.MonoIn != 10 {
+	if s.Digest == nil || len(s.Digest.Items) != 1 || s.Totals.MonoIn != 10 || s.Digest.Text != "# briefing" {
 		t.Fatalf("digest not recorded: %+v", s.Digest)
+	}
+}
+
+func TestModeIsInSnapshot(t *testing.T) {
+	h := NewHub(testTopo())
+	if h.Snapshot().Mode.Live {
+		t.Fatal("default mode must be mock")
+	}
+	h.SetMode(ModeInfo{Live: true, Provider: "Amazon Bedrock", Model: "global.amazon.ergo-1.0", Region: "eu-central-1", BudgetUSD: 1})
+	m := h.Snapshot().Mode
+	if !m.Live || m.Model != "global.amazon.ergo-1.0" || m.Region != "eu-central-1" {
+		t.Fatalf("mode = %+v", m)
 	}
 }

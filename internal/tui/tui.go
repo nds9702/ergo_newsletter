@@ -134,6 +134,28 @@ func (m *Model) apply(e events.Event) {
 	}
 }
 
+// modeLine is the header badge: mock mode is amber and quiet, live mode is red.
+func (m *Model) modeLine() string {
+	if md := m.snap.Mode; md.Live {
+		return lipgloss.NewStyle().Foreground(cRed).Bold(true).Render(fmt.Sprintf("LIVE: %s / %s / %s", md.Provider, md.Model, md.Region))
+	}
+	return lipgloss.NewStyle().Foreground(cAmber).Render("mock mode: no model calls, no AWS key")
+}
+
+func (m *Model) modelLabel() string {
+	if m.snap.Mode.Live {
+		return "Amazon Ergo-1.0"
+	}
+	return "Amazon Ergo-1.0 (mock)"
+}
+
+func (m *Model) tokenNote() string {
+	if m.snap.Mode.Live {
+		return "swarm = tokens billed by Bedrock; 1 prompt = estimate; Ergo-1.0 list prices"
+	}
+	return "simulated counts at Ergo-1.0 list prices"
+}
+
 var spin = []string{"|", "/", "-", "\\"}
 
 func (m *Model) cell(name, label string) string {
@@ -171,7 +193,7 @@ func bar(frac float64, width int, col lipgloss.Color) string {
 
 func (m *Model) View() string {
 	var b strings.Builder
-	b.WriteString(title.Render("ERGO NEWSROOM") + "  " + lipgloss.NewStyle().Foreground(cAmber).Render("mock mode: no model calls, no AWS key") + "\n")
+	b.WriteString(title.Render("ERGO NEWSROOM") + "  " + m.modeLine() + "\n")
 	b.WriteString(dim.Render("r run digest   c crash a random agent   t throttle model (429)   q quit") + "\n\n")
 
 	var scouts []string
@@ -182,7 +204,7 @@ func (m *Model) View() string {
 	}
 	sup := []string{m.cell(newsroom.NodeRootSup, "newsroom_sup"), m.cell(newsroom.NodeIngestSup, "ingest_sup"), m.cell(newsroom.NodeAnalysisSup, "analysis_sup")}
 	core := []string{m.cell(newsroom.NodeCron, "cron"), m.cell(newsroom.NodeCoordinator, "coordinator"), m.cell(newsroom.NodeChaos, "chaos"), m.cell(newsroom.NodeAlerts, "cron-alerts")}
-	ana := []string{m.cell("analyst-1", "analyst-1"), m.cell("analyst-2", "analyst-2"), m.cell(newsroom.NodeEditor, "editor"), m.cell(newsroom.NodeBedrock, "Amazon Ergo-1.0 (mock)")}
+	ana := []string{m.cell("analyst-1", "analyst-1"), m.cell("analyst-2", "analyst-2"), m.cell(newsroom.NodeEditor, "editor"), m.cell(newsroom.NodeBedrock, m.modelLabel())}
 
 	b.WriteString(box.Render(
 		dim.Render("supervisors  ")+strings.Join(sup, "   ")+"\n"+
@@ -213,7 +235,7 @@ func (m *Model) View() string {
 		fmt.Sprintf("runs %d   briefings %d   restarts %d\n", t.Runs, t.Digests, t.Restarts)+
 			fmt.Sprintf("swarm    %s %8.0f tok  $%.4f\n", bar(sw/mx, 28, cCyan), sw, t.CostUSD)+
 			fmt.Sprintf("1 prompt %s %8.0f tok  $%.4f\n", bar(mo/mx, 28, cPink), mo, t.MonoCost)+
-			dim.Render("simulated counts at Ergo-1.0 list prices")) + "\n")
+			dim.Render(m.tokenNote())) + "\n")
 
 	if len(m.digest) > 0 {
 		var d []string

@@ -22,9 +22,9 @@ Each architecture is priced on two models:
 
 | Architecture | Model | Calls | Input tokens | Output tokens | Cost per run | Cost range |
 |---|---|---:|---:|---:|---:|---|
-| Swarm | Amazon Ergo-1.0 | 7 | 6,851 | 3,359 | $0.0169 | exact |
+| Swarm | Amazon Ergo-1.0 | 7 | 7,184 | 3,359 | $0.0173 | exact |
 | One big prompt | Amazon Ergo-1.0 | 1 | 5,186 | 615 | $0.0070 | exact |
-| Swarm | Claude Opus 5.5 | 7 | 6,851 (est.) | 3,359 (est.) | $0.0946 (est.) | $0.0627 to $0.1324 |
+| Swarm | Claude Opus 5.5 | 7 | 7,184 (est.) | 3,359 (est.) | $0.0959 (est.) | $0.0645 to $0.1348 |
 | One big prompt | Claude Opus 5.5 | 1 | 5,186 (est.) | 615 (est.) | $0.0330 (est.) | $0.0330 to $0.0560 |
 
 Ergo-1.0 rows are exact token counts priced at list price. For Claude Opus 5.5 the central value assumes it tokenizes this text like Ergo-1.0 does (an assumption, not a measurement); the range spans the three methods described under Method.
@@ -33,17 +33,17 @@ Ergo-1.0 rows are exact token counts priced at list price. For Claude Opus 5.5 t
 
 | Source of difference | Tokens | Side |
 |---|---:|---|
-| System prompt sent 7 times instead of once | +683 | input |
-| Editor re-reads the 20 shortlisted items the analysts already read | +987 | input |
+| System prompt sent 7 times instead of once | +705 | input |
+| Editor re-reads the 20 shortlisted items the analysts already read, now with their scores | +1,298 | input |
 | Analysts write one JSON score line per item | +2,744 | output |
 | Item text split across calls versus one block | -5 | input |
 
 ## Findings
 
-1. **The swarm uses more tokens than one big prompt, not fewer.** On Ergo-1.0 it needs 10,210 tokens against 5,801, a factor of 1.76 ($0.0169 against $0.0070 per run). The table above shows why.
-2. **Output tokens carry most of the swarm's extra cost.** About 83% of the extra Ergo-1.0 cost comes from output, because output is priced at 3x input and the analysts score every item. Asking each analyst for only its top few items, instead of a score per item, is the obvious lever; it is untested here.
-3. **Switching model moves the cost more than switching architecture.** The swarm on Opus 5.5 costs 3.7x to 7.8x the swarm on Ergo-1.0 (exact), depending on the token estimate. The swarm costs 2.41x the monolith on Ergo-1.0 and 1.68x to 2.86x on Opus 5.5.
-4. **At one run a day the absolute numbers are small.** Over 30 runs: swarm on Ergo-1.0 $0.5078, monolith on Ergo-1.0 $0.2109, swarm on Opus 5.5 $1.88 to $3.97, monolith on Opus 5.5 $0.9913 to $1.68. The architecture choice is about reliability and latency here, not budget.
+1. **The swarm uses more tokens than one big prompt, not fewer.** On Ergo-1.0 it needs 10,543 tokens against 5,801, a factor of 1.82 ($0.0173 against $0.0070 per run). The table above shows why.
+2. **Output tokens carry most of the swarm's extra cost.** About 80% of the extra Ergo-1.0 cost comes from output, because output is priced at 3x input and the analysts score every item. Asking each analyst for only its top few items, instead of a score per item, is the obvious lever; it is untested here.
+3. **Switching model moves the cost more than switching architecture.** The swarm on Opus 5.5 costs 3.7x to 7.8x the swarm on Ergo-1.0 (exact), depending on the token estimate. The swarm costs 2.45x the monolith on Ergo-1.0 and 1.73x to 2.90x on Opus 5.5.
+4. **At one run a day the absolute numbers are small.** Over 30 runs: swarm on Ergo-1.0 $0.5178, monolith on Ergo-1.0 $0.2109, swarm on Opus 5.5 $1.94 to $4.04, monolith on Opus 5.5 $0.9913 to $1.68. The architecture choice is about reliability and latency here, not budget.
 
 What the extra swarm tokens buy: calls run in parallel, a failed analyst loses one source rather than the whole run, each call stays small, and Ergo supervision restarts failed agents. None of that shows in a token count.
 
@@ -56,13 +56,13 @@ What the extra swarm tokens buy: calls run in parallel, a failed analyst loses o
   1. *ergo-count*: assume Claude tokenizes like Ergo-1.0 (used as the central value);
   2. *words*: whitespace-separated words / 0.555, the ratio the Claude docs give for the current tokenizer (about 555k words per 1M tokens);
   3. *chars*: characters / 2.5, the docs' ratio of 2.5M characters per 1M tokens.
-  Both documented ratios describe English prose. This text is mostly identifiers and JSON (6.9 characters per word against about 4.5 in prose), so the two ratios disagree and the real value could fall outside the range.
-- **Sizes**: swarm input 4,207 words / 28,928 characters; one big prompt 3,169 words / 21,834 characters.
+  Both documented ratios describe English prose. This text is mostly identifiers and JSON (6.8 characters per word against about 4.5 in prose), so the two ratios disagree and the real value could fall outside the range.
+- **Sizes**: swarm input 4,462 words / 30,408 characters; one big prompt 3,169 words / 21,834 characters.
 
 ## What this does not cover
 
 - **Opus 5.5 adaptive thinking.** It is always on and thinking tokens are billed as output. Nothing here models them, so the Opus output side is a floor. The effort setting controls the depth.
-- **Prompt caching.** Not applied. The system prompts are 99 to 130 tokens, below the 512 token minimum the Claude docs give for caching on Opus 5.5. I did not verify the Ergo-1.0 minimum. A longer shared prefix would change the swarm numbers.
+- **Prompt caching.** Not applied. The system prompts are 119 to 130 tokens, below the 512 token minimum the Claude docs give for caching on Opus 5.5. I did not verify the Ergo-1.0 minimum. A longer shared prefix would change the swarm numbers.
 - **Batch and Flex pricing.** The Claude Batch API takes 50% off input and output. Bedrock lists Flex and Batch tiers for Ergo-1.0 as well. None is applied; a daily digest could run as a batch.
 - **Quality.** A model that reads all 100 items at once may rank differently from analysts that each see one source. This benchmark measures tokens and price only.
 - **Live behaviour.** Latency, retries on throttling and real response lengths need a live run, which this benchmark deliberately avoids.

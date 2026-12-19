@@ -14,7 +14,8 @@ Prefer items with a concrete decision or action for a CIO. Penalise consumer gad
 Reply with one JSON object per line and nothing else: {"id":"<item id>","score":<0-100>,"why":"<max 15 words>"}.`
 
 const SystemEditor = `You are the editor of a daily briefing for a senior technology executive at a European telecom operator.
-You receive pre-scored news items. Write a briefing of the ten best items, ranked by relevance.
+You receive news items that analysts have already scored from 0 to 100 for relevance, each with a short analyst note.
+Write a briefing of the ten highest scored items, in descending score order.
 For each item write a heading with its rank, two sentences on what happened, and one sentence starting with "So what:" that names the action or decision it implies for a technology leader.
 Keep the tone warm, direct and concise. Do not invent facts beyond the item text.`
 
@@ -40,6 +41,30 @@ func ItemsBlock(items []Item) string {
 			b.WriteByte('\n')
 		}
 		b.WriteString(ItemLine(it))
+	}
+	return b.String()
+}
+
+// ScoredItem is an item together with an analyst's judgement.
+type ScoredItem struct {
+	Item
+	Score int
+	Why   string
+}
+
+// ScoredLine renders one scored item the way it appears in the editor prompt.
+func ScoredLine(s ScoredItem) string {
+	return fmt.Sprintf("[%s] score %d | %s | %s - %s | analyst note: %s", s.ID, s.Score, s.Source, s.Title, s.Snippet, s.Why)
+}
+
+// ScoredBlock renders scored items, one per line.
+func ScoredBlock(items []ScoredItem) string {
+	var b strings.Builder
+	for i, it := range items {
+		if i > 0 {
+			b.WriteByte('\n')
+		}
+		b.WriteString(ScoredLine(it))
 	}
 	return b.String()
 }
