@@ -1,0 +1,7 @@
+/third_party/
+/bin/
+.DS_Store
+*.log
+*.test
+.env
+*.env
