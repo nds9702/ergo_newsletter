@@ -130,14 +130,21 @@ type converseResponse struct {
 	Output struct {
 		Message struct {
 			Content []struct {
-				Text *string `json:"text"`
+				Text             *string `json:"text"`
+				ReasoningContent *struct {
+					ReasoningText struct {
+						Text string `json:"text"`
+					} `json:"reasoningText"`
+				} `json:"reasoningContent"`
 			} `json:"content"`
 		} `json:"message"`
 	} `json:"output"`
 	StopReason string `json:"stopReason"`
 	Usage      struct {
-		InputTokens  int `json:"inputTokens"`
-		OutputTokens int `json:"outputTokens"`
+		InputTokens           int `json:"inputTokens"`
+		OutputTokens          int `json:"outputTokens"`
+		CacheReadInputTokens  int `json:"cacheReadInputTokens"`
+		CacheWriteInputTokens int `json:"cacheWriteInputTokens"`
 	} `json:"usage"`
 }
 
@@ -164,11 +171,13 @@ func (b *Bedrock) Complete(ctx context.Context, r Request) (Response, error) {
 	}
 	endpoint := b.base + "/model/" + url.PathEscape(b.cfg.ModelID) + "/converse"
 
+	start := time.Now()
 	var last error
 	for attempt := 1; attempt <= b.cfg.MaxAttempts; attempt++ {
 		resp, wait, err := b.once(ctx, endpoint, payload)
 		if err == nil {
 			resp.Attempts = attempt
+			resp.Latency = time.Since(start)
 			return resp, nil
 		}
 		last = err
@@ -218,15 +227,22 @@ func (b *Bedrock) once(ctx context.Context, endpoint string, payload []byte) (Re
 		return Response{}, 0, fmt.Errorf("bedrock returned a body that is not Converse JSON: %w", err)
 	}
 	var text strings.Builder
+	reasoning := 0
 	for _, c := range out.Output.Message.Content {
-		if c.Text != nil { // skip non-text blocks such as reasoning content
+		if c.Text != nil { // the briefing is the text blocks only
 			text.WriteString(*c.Text)
+		}
+		if c.ReasoningContent != nil {
+			reasoning += len([]rune(c.ReasoningContent.ReasoningText.Text))
 		}
 	}
 	if text.Len() == 0 {
 		return Response{}, 0, fmt.Errorf("bedrock returned no text (stopReason %q, %d output tokens)", out.StopReason, out.Usage.OutputTokens)
 	}
-	return Response{Text: text.String(), InTokens: out.Usage.InputTokens, OutTokens: out.Usage.OutputTokens, StopReason: out.StopReason}, 0, nil
+	return Response{
+		Text: text.String(), InTokens: out.Usage.InputTokens, OutTokens: out.Usage.OutputTokens, StopReason: out.StopReason,
+		CacheRead: out.Usage.CacheReadInputTokens, CacheWrite: out.Usage.CacheWriteInputTokens, ReasoningChars: reasoning,
+	}, 0, nil
 }
 
 type transportError struct{ err error }
@@ -276,7 +292,10 @@ func (b *Bedrock) apiError(res *http.Response, data []byte) error {
 	}
 	e.Message = b.redact(strings.TrimSpace(msg))
 
+	low := strings.ToLower(msg)
 	switch {
+	case (res.StatusCode == 401 || res.StatusCode == 403) && (strings.Contains(low, "being verified") || strings.Contains(low, "account verification")):
+		e.Hint = "this is about your AWS account, not the key: the account is still being verified. AWS says verification normally takes under 2 hours; if it lasts longer, write to aws-verification@amazon.com. Try again later"
 	case res.StatusCode == 401 || res.StatusCode == 403:
 		e.Hint = "the API key was refused: short-term keys expire after 12 hours and only work in the Region they were created in; long-term keys need bedrock:InvokeModel permission. Check AWS_BEARER_TOKEN_BEDROCK and AWS_REGION"
 	case res.StatusCode == 404 || (res.StatusCode == 400 && strings.Contains(strings.ToLower(msg), "model")):

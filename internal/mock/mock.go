@@ -146,7 +146,8 @@ func Generate(source string, run, n int) []Headline {
 		tpls = templates["scout-eu-telco"]
 	}
 	out := make([]Headline, 0, n)
-	for i := 0; i < n; i++ {
+	seen := map[string]bool{}
+	for i, tries := 0, 0; i < n; tries++ {
 		t := tpls[r.IntN(len(tpls))]
 		op1 := operators[r.IntN(len(operators))]
 		op2 := operators[r.IntN(len(operators))]
@@ -158,12 +159,18 @@ func Generate(source string, run, n int) []Headline {
 		ven := vendors[r.IntN(len(vendors))]
 		top := topics[r.IntN(len(topics))]
 		fill := strings.NewReplacer("{op1}", op1, "{op2}", op2, "{n}", fmt.Sprint(num), "{pct}", fmt.Sprint(pct), "{vendor}", ven, "{topic}", top)
+		title := fill.Replace(t.title)
+		if seen[title] && tries < 50*n { // a source never repeats a headline within one run
+			continue
+		}
+		seen[title] = true
 		out = append(out, Headline{
 			ID:      fmt.Sprintf("%s-%02d-r%d", strings.TrimPrefix(source, "scout-"), i+1, run),
 			Source:  strings.TrimPrefix(source, "scout-"),
-			Title:   fill.Replace(t.title),
+			Title:   title,
 			Snippet: fill.Replace(t.snippet),
 		})
+		i++
 	}
 	return out
 }
@@ -257,9 +264,25 @@ func DigestMarkdown(run int, top []Scored, degraded bool) string {
 		b.WriteString("> Degraded run: some sources did not report in time.\n\n")
 	}
 	for i, s := range top {
-		fmt.Fprintf(&b, "## %d. %s\n\n%s\n\nSo what: %s. (%s, score %d)\n\n", i+1, s.Title, s.Snippet, s.Why, s.Source, s.Score)
+		fmt.Fprintf(&b, "## %d. %s\n\n%s\n\nSo what: %s (%s, score %d)\n\n", i+1, s.Title, s.Snippet, sentence(s.Why), s.Source, s.Score)
 	}
 	return b.String()
+}
+
+// sentence makes sure a note ends with sentence punctuation, without doubling it.
+func sentence(s string) string {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return s
+	}
+	switch s[len(s)-1] {
+	case '.', '!', '?':
+		return s
+	}
+	if strings.HasSuffix(s, "…") {
+		return s
+	}
+	return s + "."
 }
 
 func ToDigestItems(top []Scored) []events.DigestItem {

@@ -1,27 +1,27 @@
 {
   "items.all": {
-    "chars": 21181,
+    "chars": 20943,
     "ergo": 5056,
-    "words": 3062
+    "words": 3033
   },
   "items.editor": {
-    "chars": 5554,
-    "ergo": 1298,
-    "words": 844
+    "chars": 5526,
+    "ergo": 1295,
+    "words": 843
   },
   "items.scout-5g-network": {
-    "chars": 3443,
-    "ergo": 886,
-    "words": 507
+    "chars": 3419,
+    "ergo": 888,
+    "words": 506
   },
   "items.scout-ai-vendors": {
-    "chars": 3568,
-    "ergo": 833,
-    "words": 515
+    "chars": 3549,
+    "ergo": 831,
+    "words": 512
   },
   "items.scout-enterprise-it": {
-    "chars": 3393,
-    "ergo": 805,
+    "chars": 3384,
+    "ergo": 811,
     "words": 491
   },
   "items.scout-eu-telco": {
@@ -30,34 +30,34 @@
     "words": 570
   },
   "items.scout-regulation": {
-    "chars": 3383,
-    "ergo": 668,
-    "words": 464
+    "chars": 3249,
+    "ergo": 657,
+    "words": 444
   },
   "items.scout-swiss-market": {
-    "chars": 3670,
-    "ergo": 880,
-    "words": 515
+    "chars": 3618,
+    "ergo": 885,
+    "words": 510
   },
   "out.digest": {
-    "chars": 2629,
-    "ergo": 615,
-    "words": 402
+    "chars": 2606,
+    "ergo": 624,
+    "words": 404
   },
   "out.scout-5g-network": {
-    "chars": 1301,
-    "ergo": 468,
-    "words": 72
+    "chars": 1315,
+    "ergo": 470,
+    "words": 74
   },
   "out.scout-ai-vendors": {
-    "chars": 1455,
-    "ergo": 480,
-    "words": 95
+    "chars": 1403,
+    "ergo": 472,
+    "words": 92
   },
   "out.scout-enterprise-it": {
     "chars": 1397,
-    "ergo": 451,
-    "words": 93
+    "ergo": 452,
+    "words": 95
   },
   "out.scout-eu-telco": {
     "chars": 1251,
@@ -65,14 +65,14 @@
     "words": 63
   },
   "out.scout-regulation": {
-    "chars": 1317,
-    "ergo": 419,
-    "words": 96
+    "chars": 1286,
+    "ergo": 413,
+    "words": 85
   },
   "out.scout-swiss-market": {
-    "chars": 1415,
-    "ergo": 467,
-    "words": 76
+    "chars": 1434,
+    "ergo": 471,
+    "words": 80
   },
   "sys.analyst": {
     "chars": 518,

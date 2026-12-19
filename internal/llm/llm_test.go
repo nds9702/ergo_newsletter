@@ -307,3 +307,46 @@ func TestBudgetStopsFurtherCalls(t *testing.T) {
 		t.Fatalf("spent = %v, want 8", got)
 	}
 }
+
+func TestAccountVerificationHintIsNotAboutTheKey(t *testing.T) {
+	b, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("x-amzn-ErrorType", "AccessDeniedException")
+		w.WriteHeader(403)
+		fmt.Fprint(w, `{"message":"Your account is currently being verified. Verification normally takes less than 2 hours."}`)
+	}, nil)
+	_, err := b.Complete(context.Background(), Request{User: "x"})
+	if err == nil {
+		t.Fatal("want an error")
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "AWS account") || !strings.Contains(msg, "not the key") || !strings.Contains(msg, "aws-verification@amazon.com") {
+		t.Errorf("hint should point at account verification: %v", msg)
+	}
+	if strings.Contains(msg, "API key was refused") {
+		t.Errorf("must not blame the key for an account verification message: %v", msg)
+	}
+}
+
+func TestResponseCarriesUsageDiagnostics(t *testing.T) {
+	b, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(15 * time.Millisecond)
+		fmt.Fprint(w, `{"output":{"message":{"content":[{"reasoningContent":{"reasoningText":{"text":"héllo wörld"}}},{"text":"answer"}]}},"stopReason":"max_tokens","usage":{"inputTokens":100,"outputTokens":4000,"cacheReadInputTokens":700,"cacheWriteInputTokens":50}}`)
+	}, nil)
+	r, err := b.Complete(context.Background(), Request{User: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Text != "answer" || r.StopReason != "max_tokens" || r.CacheRead != 700 || r.CacheWrite != 50 {
+		t.Errorf("response = %+v", r)
+	}
+	if r.ReasoningChars != 11 { // counted in characters, not bytes
+		t.Errorf("reasoning chars = %d, want 11", r.ReasoningChars)
+	}
+	if r.Latency < 15*time.Millisecond {
+		t.Errorf("latency = %v", r.Latency)
+	}
+	want := 100.0/1e6*InPerM + 4000.0/1e6*OutPerM + 700.0/1e6*CacheReadPerM + 50.0/1e6*CacheWritePerM
+	if got := Cost(r); got < want-1e-12 || got > want+1e-12 {
+		t.Errorf("cost = %v, want %v (cache tokens are priced too)", got, want)
+	}
+}

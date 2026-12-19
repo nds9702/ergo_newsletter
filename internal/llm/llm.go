@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+	"time"
 )
 
 // Request is one single-turn model call.
@@ -30,6 +31,12 @@ type Response struct {
 	OutTokens  int
 	StopReason string
 	Attempts   int
+
+	// Diagnostics, so a surprising bill can be explained from the log.
+	CacheRead      int           // input tokens served from a prompt cache
+	CacheWrite     int           // input tokens written to a prompt cache
+	ReasoningChars int           // characters of reasoning text the model returned
+	Latency        time.Duration // wall time of the whole call, retries included
 }
 
 // Info describes the endpoint a client talks to. It never contains the key.
@@ -89,9 +96,17 @@ func ValidateModelID(id string) error {
 // Prices for Amazon Ergo-1.0, Global cross-Region inference, Standard tier
 // (Amazon Bedrock model card), USD per million tokens.
 const (
-	InPerM  = 1.00
-	OutPerM = 3.00
+	InPerM         = 1.00
+	OutPerM        = 3.00
+	CacheReadPerM  = 0.03
+	CacheWritePerM = 1.25
 )
+
+// Cost is the list price of one call's billed usage, in USD.
+func Cost(r Response) float64 {
+	return float64(r.InTokens)/1e6*InPerM + float64(r.OutTokens)/1e6*OutPerM +
+		float64(r.CacheRead)/1e6*CacheReadPerM + float64(r.CacheWrite)/1e6*CacheWritePerM
+}
 
 // Budget caps what one process may spend. Calls already in flight when the
 // limit is crossed still finish, so the overshoot is at most the cost of the
@@ -124,7 +139,7 @@ func (b *Budget) Complete(ctx context.Context, r Request) (Response, error) {
 	}
 	resp, err := b.inner.Complete(ctx, r)
 	b.mu.Lock()
-	b.spent += float64(resp.InTokens)/1e6*InPerM + float64(resp.OutTokens)/1e6*OutPerM
+	b.spent += Cost(resp)
 	b.mu.Unlock()
 	return resp, err
 }

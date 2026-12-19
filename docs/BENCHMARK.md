@@ -22,10 +22,10 @@ Each architecture is priced on two models:
 
 | Architecture | Model | Calls | Input tokens | Output tokens | Cost per run | Cost range |
 |---|---|---:|---:|---:|---:|---|
-| Swarm | Amazon Ergo-1.0 | 7 | 7,184 | 3,359 | $0.0173 | exact |
-| One big prompt | Amazon Ergo-1.0 | 1 | 5,186 | 615 | $0.0070 | exact |
-| Swarm | Claude Opus 5.5 | 7 | 7,184 (est.) | 3,359 (est.) | $0.0959 (est.) | $0.0645 to $0.1348 |
-| One big prompt | Claude Opus 5.5 | 1 | 5,186 (est.) | 615 (est.) | $0.0330 (est.) | $0.0330 to $0.0560 |
+| Swarm | Amazon Ergo-1.0 | 7 | 7,181 | 3,361 | $0.0173 | exact |
+| One big prompt | Amazon Ergo-1.0 | 1 | 5,186 | 624 | $0.0071 | exact |
+| Swarm | Claude Opus 5.5 | 7 | 7,181 (est.) | 3,361 (est.) | $0.0959 (est.) | $0.0641 to $0.1338 |
+| One big prompt | Claude Opus 5.5 | 1 | 5,186 (est.) | 624 (est.) | $0.0332 (est.) | $0.0332 to $0.0554 |
 
 Ergo-1.0 rows are exact token counts priced at list price. For Claude Opus 5.5 the central value assumes it tokenizes this text like Ergo-1.0 does (an assumption, not a measurement); the range spans the three methods described under Method.
 
@@ -34,16 +34,16 @@ Ergo-1.0 rows are exact token counts priced at list price. For Claude Opus 5.5 t
 | Source of difference | Tokens | Side |
 |---|---:|---|
 | System prompt sent 7 times instead of once | +705 | input |
-| Editor re-reads the 20 shortlisted items the analysts already read, now with their scores | +1,298 | input |
-| Analysts write one JSON score line per item | +2,744 | output |
+| Editor re-reads the 20 shortlisted items the analysts already read, now with their scores | +1,295 | input |
+| Analysts write one JSON score line per item | +2,737 | output |
 | Item text split across calls versus one block | -5 | input |
 
 ## Findings
 
-1. **The swarm uses more tokens than one big prompt, not fewer.** On Ergo-1.0 it needs 10,543 tokens against 5,801, a factor of 1.82 ($0.0173 against $0.0070 per run). The table above shows why.
+1. **The swarm uses more tokens than one big prompt, not fewer.** On Ergo-1.0 it needs 10,542 tokens against 5,810, a factor of 1.81 ($0.0173 against $0.0071 per run). The table above shows why.
 2. **Output tokens carry most of the swarm's extra cost.** About 80% of the extra Ergo-1.0 cost comes from output, because output is priced at 3x input and the analysts score every item. Asking each analyst for only its top few items, instead of a score per item, is the obvious lever; it is untested here.
-3. **Switching model moves the cost more than switching architecture.** The swarm on Opus 5.5 costs 3.7x to 7.8x the swarm on Ergo-1.0 (exact), depending on the token estimate. The swarm costs 2.45x the monolith on Ergo-1.0 and 1.73x to 2.90x on Opus 5.5.
-4. **At one run a day the absolute numbers are small.** Over 30 runs: swarm on Ergo-1.0 $0.5178, monolith on Ergo-1.0 $0.2109, swarm on Opus 5.5 $1.94 to $4.04, monolith on Opus 5.5 $0.9913 to $1.68. The architecture choice is about reliability and latency here, not budget.
+3. **Switching model moves the cost more than switching architecture.** The swarm on Opus 5.5 costs 3.7x to 7.7x the swarm on Ergo-1.0 (exact), depending on the token estimate. The swarm costs 2.45x the monolith on Ergo-1.0 and 1.72x to 2.89x on Opus 5.5.
+4. **At one run a day the absolute numbers are small.** Over 30 runs: swarm on Ergo-1.0 $0.5179, monolith on Ergo-1.0 $0.2117, swarm on Opus 5.5 $1.92 to $4.01, monolith on Opus 5.5 $0.9967 to $1.66. The architecture choice is about reliability and latency here, not budget.
 
 What the extra swarm tokens buy: calls run in parallel, a failed analyst loses one source rather than the whole run, each call stays small, and Ergo supervision restarts failed agents. None of that shows in a token count.
 
@@ -57,7 +57,7 @@ What the extra swarm tokens buy: calls run in parallel, a failed analyst loses o
   2. *words*: whitespace-separated words / 0.555, the ratio the Claude docs give for the current tokenizer (about 555k words per 1M tokens);
   3. *chars*: characters / 2.5, the docs' ratio of 2.5M characters per 1M tokens.
   Both documented ratios describe English prose. This text is mostly identifiers and JSON (6.8 characters per word against about 4.5 in prose), so the two ratios disagree and the real value could fall outside the range.
-- **Sizes**: swarm input 4,462 words / 30,408 characters; one big prompt 3,169 words / 21,834 characters.
+- **Sizes**: swarm input 4,432 words / 30,142 characters; one big prompt 3,140 words / 21,596 characters.
 
 ## What this does not cover
 

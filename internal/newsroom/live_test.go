@@ -85,9 +85,12 @@ func (f *fakeBedrock) handler(w http.ResponseWriter, r *http.Request) {
 		text = "# Live briefing from the fake model\n\n1. First item. So what: act on it."
 	}
 	resp := map[string]any{
-		"output":     map[string]any{"message": map[string]any{"role": "assistant", "content": []any{map[string]any{"text": text}}}},
+		"output": map[string]any{"message": map[string]any{"role": "assistant", "content": []any{
+			map[string]any{"reasoningContent": map[string]any{"reasoningText": map[string]any{"text": "thinking about it"}}},
+			map[string]any{"text": text},
+		}}},
 		"stopReason": "end_turn",
-		"usage":      map[string]int{"inputTokens": in, "outputTokens": out, "totalTokens": in + out},
+		"usage":      map[string]int{"inputTokens": in, "outputTokens": out, "totalTokens": in + out, "cacheReadInputTokens": 7},
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(resp)
@@ -139,6 +142,19 @@ func TestLiveRunCallsOnlyErgoAndBooksBilledUsage(t *testing.T) {
 	}
 	if got, want := d.Totals.TokensOut, 6*analystOut+editorOut; got != want {
 		t.Fatalf("tokens out = %d, want the billed usage %d", got, want)
+	}
+
+	var usage int
+	for _, l := range nr.Hub.Snapshot().Logs {
+		if strings.HasPrefix(l.Text, "usage:") {
+			usage++
+			if !strings.Contains(l.Text, "cache read 7") || !strings.Contains(l.Text, "reasoning 17 chars") || !strings.Contains(l.Text, `stop "end_turn"`) {
+				t.Errorf("usage line lacks diagnostics: %q", l.Text)
+			}
+		}
+	}
+	if usage != 7 {
+		t.Errorf("usage log lines = %d, want one per model call (7)", usage)
 	}
 
 	f.mu.Lock()

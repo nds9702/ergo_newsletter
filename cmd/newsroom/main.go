@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -174,7 +175,7 @@ func runOnce(ctx context.Context, nr *newsroom.Newsroom, deadline time.Duration)
 		case e := <-ch:
 			switch e.Kind {
 			case events.KindLog:
-				if e.Level == "error" || e.Level == "warning" {
+				if e.Level == "error" || e.Level == "warning" || strings.HasPrefix(e.Text, "usage:") {
 					fmt.Fprintf(os.Stderr, "%s: %s\n", e.Level, e.Text)
 				}
 			case events.KindDigest:

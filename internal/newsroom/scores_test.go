@@ -57,7 +57,28 @@ func TestParseScoresEmptyAndLongWhy(t *testing.T) {
 	}
 	long := fmt.Sprintf(`{"id":"a","score":5,"why":%q}`, strings.Repeat("x", 400))
 	got, _ := parseScores(long, batch("a"))
-	if len(got) != 1 || len(got[0].Why) > 120 {
-		t.Fatalf("why not truncated: %d", len(got[0].Why))
+	if len(got) != 1 || len([]rune(got[0].Why)) > 160 {
+		t.Fatalf("why not truncated: %d characters", len([]rune(got[0].Why)))
+	}
+}
+
+func TestClipNeverSplitsWordsOrCharacters(t *testing.T) {
+	long := "OSS/BSS modernisation directly affects IT transformation, billing agility and customer experience; pilot scope needs scrutiny before anyone commits budget to it"
+	got := clip(long, 100)
+	if len([]rune(got)) > 100 {
+		t.Fatalf("too long: %d", len([]rune(got)))
+	}
+	if !strings.HasSuffix(got, "…") || strings.HasSuffix(got, "scr…") {
+		t.Fatalf("must cut at a word boundary and mark the cut: %q", got)
+	}
+	if strings.Contains(strings.TrimSuffix(got, "…"), "  ") {
+		t.Fatalf("stray spaces: %q", got)
+	}
+	if clip("short", 100) != "short" {
+		t.Fatal("short text must be unchanged")
+	}
+	multi := strings.Repeat("ü", 300)
+	if g := clip(multi, 50); len([]rune(g)) > 50 || strings.ContainsRune(g, '\uFFFD') {
+		t.Fatalf("multi-byte text was split: %q", g)
 	}
 }

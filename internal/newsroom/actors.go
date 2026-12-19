@@ -281,6 +281,7 @@ func (a *analyst) liveDone(m messageLive) {
 	}
 	h.Pulse(NodeBedrock, a.name, fmt.Sprintf("%d tok out", m.Resp.OutTokens))
 	h.Tokens(a.name, m.Resp.InTokens, m.Resp.OutTokens) // billed even if the reply is unusable
+	logUsage(h, a.name, m.Source, m.Resp)
 	scored, dropped := parseScores(m.Resp.Text, m.Items)
 	if len(scored) == 0 {
 		h.Logf("error", a.name, "model reply for %s held no usable scores (stop reason %q); batch lost", m.Source, m.Resp.StopReason)
@@ -436,6 +437,7 @@ func (e *editor) liveDone(m messageLive) {
 	}
 	h.Pulse(NodeBedrock, e.name, fmt.Sprintf("%d tok out", m.Resp.OutTokens))
 	h.Tokens(e.name, m.Resp.InTokens, m.Resp.OutTokens)
+	logUsage(h, e.name, "editor", m.Resp)
 	if m.Resp.StopReason == "max_tokens" {
 		h.Logf("warning", e.name, "the briefing hit the output token limit and may be cut off")
 	}
@@ -483,4 +485,12 @@ func (a *alerts) HandleMessage(from gen.PID, message any) error {
 		a.hub().Logf("error", a.name, "cron job %s failed (tag %q): %v", m.Job, m.Tag, m.Err)
 	}
 	return nil
+}
+
+// logUsage records what one live call cost and why, so a surprising bill can be
+// explained afterwards: tokens as billed, cache tokens, whether the model
+// returned reasoning text, the stop reason, attempts and latency.
+func logUsage(h *events.Hub, who, what string, r llm.Response) {
+	h.Logf("info", who, "usage: %s %d in, %d out (cache read %d, write %d), reasoning %d chars, stop %q, %d attempt(s), %.1fs",
+		what, r.InTokens, r.OutTokens, r.CacheRead, r.CacheWrite, r.ReasoningChars, r.StopReason, r.Attempts, r.Latency.Seconds())
 }

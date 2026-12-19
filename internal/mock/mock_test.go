@@ -91,3 +91,35 @@ func TestNoUnfilledPlaceholders(t *testing.T) {
 		}
 	}
 }
+
+func TestHeadlinesAreUniqueWithinASourceAndRun(t *testing.T) {
+	for _, src := range Sources {
+		for run := 1; run <= 40; run++ {
+			seen := map[string]bool{}
+			items := Generate(src.Name, run, src.Items)
+			if len(items) != src.Items {
+				t.Fatalf("%s run %d: %d items, want %d", src.Name, run, len(items), src.Items)
+			}
+			for _, it := range items {
+				if seen[it.Title] {
+					t.Fatalf("%s run %d repeats %q", src.Name, run, it.Title)
+				}
+				seen[it.Title] = true
+			}
+		}
+	}
+}
+
+func TestDigestMarkdownDoesNotDoubleTheFullStop(t *testing.T) {
+	md := DigestMarkdown(1, []Scored{
+		{Headline: Headline{ID: "a", Source: "s", Title: "t", Snippet: "x"}, Score: 90, Why: "Ends with a stop."},
+		{Headline: Headline{ID: "b", Source: "s", Title: "t2", Snippet: "x"}, Score: 80, Why: "Has none"},
+		{Headline: Headline{ID: "c", Source: "s", Title: "t3", Snippet: "x"}, Score: 70, Why: "Was cut…"},
+	}, false)
+	if strings.Contains(md, "..") || strings.Contains(md, "….") {
+		t.Fatalf("doubled punctuation in:\n%s", md)
+	}
+	if !strings.Contains(md, "Has none. (") {
+		t.Fatalf("missing full stop in:\n%s", md)
+	}
+}

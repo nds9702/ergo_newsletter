@@ -37,10 +37,7 @@ func parseScores(text string, batch []mock.Headline) (scored []mock.Scored, drop
 		if sc > 100 {
 			sc = 100
 		}
-		why := strings.TrimSpace(l.Why)
-		if len(why) > 120 {
-			why = why[:120]
-		}
+		why := clip(strings.TrimSpace(l.Why), 160)
 		scored = append(scored, mock.Scored{Headline: h, Score: sc, Why: why})
 	}
 
@@ -63,4 +60,28 @@ func parseScores(text string, batch []mock.Headline) (scored []mock.Scored, drop
 		}
 	}
 	return scored, len(batch) - len(scored)
+}
+
+// clip shortens s to at most n characters, cutting at a word boundary and
+// marking the cut with an ellipsis. It counts runes, so it never splits a
+// multi-byte character.
+func clip(s string, n int) string {
+	r := []rune(s)
+	if len(r) <= n {
+		return s
+	}
+	cut := r[:n-1]
+	if i := lastSpace(cut); i > n/2 {
+		cut = cut[:i]
+	}
+	return strings.TrimRight(string(cut), " ,;:.") + "…"
+}
+
+func lastSpace(r []rune) int {
+	for i := len(r) - 1; i >= 0; i-- {
+		if r[i] == ' ' {
+			return i
+		}
+	}
+	return -1
 }

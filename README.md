@@ -65,6 +65,8 @@ The model calls run in Ergo meta processes, the framework's way to bridge blocki
 
 Live token counts are the `usage` Bedrock reports. The "one big prompt" bar remains an estimate, computed from the same runs.
 
+Every live call also writes a `usage:` line to the log (and to the terminal with `--once`): tokens in and out as billed, prompt-cache tokens, how many characters of reasoning text the model returned, the stop reason, attempts and latency. If a bill looks different from the benchmark's estimate, that line says why. A `403` that says your AWS account is "being verified" is an account state, not a key problem; wait or write to `aws-verification@amazon.com`.
+
 ## How it works
 
 ```
@@ -93,7 +95,7 @@ The Ergo node runs with networking disabled, so it opens no ports.
 
 [docs/BENCHMARK.md](docs/BENCHMARK.md) compares the swarm with one big prompt on Amazon Ergo-1.0 and on Claude Opus 5.5, for the same 100 items from 6 sources. It is fully offline. Headline numbers for one run:
 
-- The swarm needs about 1.8x the tokens of one big prompt (10,543 against 5,801 on Ergo-1.0, $0.0173 against $0.0070), mostly because analysts write a score line per item.
+- The swarm needs about 1.8x the tokens of one big prompt (10,542 against 5,810 on Ergo-1.0, $0.0173 against $0.0071), mostly because analysts write a score line per item.
 - Ergo-1.0 token counts are exact (its own tokenizer). Claude Opus 5.5 counts cannot be measured offline, so the report shows a range and says how it was built.
 
 To reproduce it you need the Ergo-1.0 tokenizer (`tokenizer.json`, about 34 MB, from the `Amazon-FMR/Ergo` repository on Hugging Face) in `third_party/ergo-tokenizer/`, which git ignores, and the Python `tokenizers` package:
