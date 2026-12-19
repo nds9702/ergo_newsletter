@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ergo Newsroom - live agent map</title>
+<style>
+  :root {
+    --bg: #060a14; --panel: #0d1424; --line: #1b2740; --text: #dbe6ff; --dim: #7d8db3;
+    --cyan: #3de6ff; --green: #4dffb0; --amber: #ffc14d; --red: #ff4d6d; --violet: #a78bfa; --pink: #ff6fd8;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 14px/1.45 ui-sans-serif, -apple-system, "SF Pro Text", "Segoe UI", Roboto, sans-serif; }
+  body { display: grid; grid-template-rows: auto 1fr; min-height: 100vh;
+    background: radial-gradient(1200px 600px at 20% -10%, #10234a55, transparent 60%), var(--bg); }
+  header { display: flex; align-items: center; gap: 16px; padding: 14px 22px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  h1 { font-size: 18px; margin: 0; letter-spacing: .04em; font-weight: 650; }
+  h1 span { color: var(--cyan); }
+  .badge { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; padding: 4px 10px; border-radius: 99px;
+    border: 1px solid #ffc14d66; color: var(--amber); background: #ffc14d12; }
+  .conn { margin-left: auto; display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 12px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--red); box-shadow: 0 0 10px var(--red); }
+  .dot.live { background: var(--green); box-shadow: 0 0 10px var(--green); animation: beat 1.6s infinite; }
+  @keyframes beat { 50% { transform: scale(1.5); opacity: .6; } }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 16px; padding: 16px 22px 22px; min-height: 0; }
+  @media (max-width: 1050px) { main { grid-template-columns: 1fr; } }
+  .stage { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; min-height: 560px; }
+  canvas { display: block; width: 100%; height: 100%; }
+  .legend { position: absolute; left: 14px; bottom: 12px; display: flex; gap: 14px; flex-wrap: wrap; font-size: 11px; color: var(--dim); pointer-events: none; }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; }
+  .controls { position: absolute; right: 14px; top: 12px; display: flex; gap: 8px; }
+  button { font: inherit; font-weight: 600; cursor: pointer; padding: 8px 14px; border-radius: 10px; color: var(--text);
+    background: #14203a; border: 1px solid #2b3d66; transition: transform .12s, box-shadow .12s, border-color .12s; }
+  button:hover { transform: translateY(-1px); border-color: var(--cyan); box-shadow: 0 0 18px #3de6ff33; }
+  button:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+  button.go { background: linear-gradient(135deg, #0e5a74, #14407a); border-color: #3de6ff88; }
+  button.bad { border-color: #ff4d6d77; } button.bad:hover { border-color: var(--red); box-shadow: 0 0 18px #ff4d6d44; }
+  button.warn { border-color: #ffc14d77; } button.warn:hover { border-color: var(--amber); box-shadow: 0 0 18px #ffc14d44; }
+  aside { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+  .card h2 { margin: 0 0 10px; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); font-weight: 600; }
+  .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .kpi b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; color: var(--cyan); }
+  .kpi span { font-size: 11px; color: var(--dim); }
+  .bar { height: 12px; background: #0a1120; border-radius: 99px; overflow: hidden; margin: 4px 0 10px; border: 1px solid var(--line); }
+  .bar > div { height: 100%; width: 0; border-radius: 99px; transition: width .6s cubic-bezier(.2,.8,.2,1); }
+  .bar.swarm > div { background: linear-gradient(90deg, #14a3b8, var(--cyan)); box-shadow: 0 0 14px #3de6ff88; }
+  .bar.mono > div { background: linear-gradient(90deg, #8b5cf6, var(--pink)); }
+  .row { display: flex; justify-content: space-between; font-size: 12px; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .row b { color: var(--text); font-weight: 600; }
+  .note { margin: 6px 0 0; font-size: 11px; color: var(--dim); }
+  #digest { margin: 0; padding: 0; list-style: none; max-height: 250px; overflow: auto; }
+  #digest li { display: grid; grid-template-columns: 22px 1fr 34px; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 12px; animation: slide .5s both; }
+  #digest li:first-child { border-top: 0; }
+  #digest .rk { color: var(--cyan); font-weight: 700; }
+  #digest .sc { color: var(--green); text-align: right; font-variant-numeric: tabular-nums; }
+  #digest small { display: block; color: var(--dim); }
+  @keyframes slide { from { opacity: 0; transform: translateX(14px); } }
+  #log { flex: 1; min-height: 150px; max-height: 260px; overflow: auto; font: 11.5px/1.5 ui-monospace, "SF Mono", Menlo, monospace; }
+  #log div { padding: 1px 0; animation: slide .3s both; }
+  .lv-info { color: #9fb4e4; } .lv-warning { color: var(--amber); } .lv-error { color: var(--red); }
+  .empty { color: var(--dim); font-size: 12px; }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>ERGO <span>NEWSROOM</span></h1>
+  <span class="badge">Mock mode: no model calls, no AWS key</span>
+  <div class="conn"><span id="conn" class="dot"></span><span id="connText">connecting</span></div>
+</header>
+<main>
+  <section class="stage" id="stage">
+    <canvas id="map" aria-label="Live map of the Ergo Newsroom actors and the messages between them"></canvas>
+    <div class="controls">
+      <button class="go" id="bRun">Run digest</button>
+      <button class="bad" id="bChaos">Crash a random agent</button>
+      <button class="warn" id="bThrottle">Throttle model (429)</button>
+    </div>
+    <div class="legend">
+      <span><i style="background:var(--cyan)"></i>scout</span>
+      <span><i style="background:var(--green)"></i>analyst</span>
+      <span><i style="background:var(--pink)"></i>editor</span>
+      <span><i style="background:var(--violet)"></i>supervisor</span>
+      <span><i style="background:var(--amber)"></i>model (Amazon Ergo-1.0)</span>
+      <span><i style="background:var(--red)"></i>crashed</span>
+    </div>
+  </section>
+  <aside>
+    <div class="card">
+      <h2>Run totals</h2>
+      <div class="kpis">
+        <div class="kpi"><b id="kRuns">0</b><span>runs</span></div>
+        <div class="kpi"><b id="kDigests">0</b><span>briefings</span></div>
+        <div class="kpi"><b id="kRestarts" style="color:var(--amber)">0</b><span>restarts</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>Tokens: agent swarm vs one big prompt</h2>
+      <div class="row"><span>Swarm (this app)</span><b id="tSwarm">0</b></div>
+      <div class="bar swarm"><div id="bSwarm"></div></div>
+      <div class="row"><span>One big prompt (same runs)</span><b id="tMono">0</b></div>
+      <div class="bar mono"><div id="bMono"></div></div>
+      <div class="row"><span>Cost at Ergo-1.0 list price</span><b><span id="cSwarm">$0.0000</span> vs <span id="cMono">$0.0000</span></b></div>
+      <p class="note">Simulated counts (about 4.4 characters per token). Exact Ergo-1.0 counts and the Claude Opus 5.5 comparison are in the offline benchmark.</p>
+    </div>
+    <div class="card">
+      <h2>Latest briefing</h2>
+      <ol id="digest"><li class="empty" style="display:block;animation:none">Press "Run digest" to watch the agents work.</li></ol>
+    </div>
+    <div class="card" style="flex:1;display:flex;flex-direction:column;min-height:0">
+      <h2>Supervision log</h2>
+      <div id="log" role="log" aria-live="polite"></div>
+    </div>
+  </aside>
+</main>
+<script>
+"use strict";
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+const C = { cyan: "#3de6ff", green: "#4dffb0", amber: "#ffc14d", red: "#ff4d6d", violet: "#a78bfa", pink: "#ff6fd8", dim: "#7d8db3" };
+const ROLE = { trigger: C.amber, core: C.cyan, scout: C.cyan, analyst: C.green, editor: C.pink, sup: C.violet,
+               model: C.amber, output: C.green, chaos: C.red, alert: C.amber };
+const canvas = document.getElementById("map"), ctx = canvas.getContext("2d");
+let W = 0, H = 0, dpr = 1;
+const nodes = new Map(), edges = [], pulses = [], rings = [], shown = { tin: 0, tout: 0, min: 0, mout: 0 };
+let totals = null, maxTok = 1;
+
+function resize() {
+  const r = canvas.parentElement.getBoundingClientRect();
+  dpr = Math.min(devicePixelRatio || 1, 2); W = r.width; H = Math.max(r.height, 560);
+  canvas.width = W * dpr; canvas.height = H * dpr; canvas.style.height = H + "px";
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+addEventListener("resize", resize);
+
+const px = n => ({ x: 28 + n.X * (W - 56), y: 56 + n.Y * (H - 120) });
+function nodeRadius(n) { return ({ core: 15, editor: 15, model: 17, scout: 9, analyst: 12, sup: 8, output: 12, trigger: 10, chaos: 10, alert: 9 })[n.Role] || 9; }
+
+function loadSnapshot(s) {
+  nodes.clear(); edges.length = 0;
+  for (const n of s.nodes) nodes.set(n.name, { ...n, X: n.x, Y: n.y, Role: n.role, Label: n.label, flash: 0, shake: 0, work: Math.random() * 6 });
+  for (const e of s.topology.edges) edges.push(e);
+  setTotals(s.totals);
+  (s.logs || []).forEach(addLog);
+  if (s.digest) renderDigest(s.digest);
+}
+
+function setTotals(t) {
+  totals = t;
+  document.getElementById("kRuns").textContent = t.runs;
+  document.getElementById("kDigests").textContent = t.digests;
+  document.getElementById("kRestarts").textContent = t.restarts;
+  maxTok = Math.max(1, t.tokensIn + t.tokensOut, t.monoIn + t.monoOut);
+  document.getElementById("cSwarm").textContent = "$" + t.costUSD.toFixed(4);
+  document.getElementById("cMono").textContent = "$" + t.monoCostUSD.toFixed(4);
+  document.getElementById("bSwarm").style.width = (100 * (t.tokensIn + t.tokensOut) / maxTok) + "%";
+  document.getElementById("bMono").style.width = (100 * (t.monoIn + t.monoOut) / maxTok) + "%";
+}
+
+function addLog(e) {
+  const log = document.getElementById("log");
+  const d = document.createElement("div");
+  d.className = "lv-" + (e.level || "info");
+  const t = new Date(e.at).toLocaleTimeString([], { hour12: false });
+  d.textContent = t + "  " + e.text;
+  log.appendChild(d);
+  while (log.childNodes.length > 80) log.removeChild(log.firstChild);
+  log.scrollTop = log.scrollHeight;
+}
+
+function renderDigest(e) {
+  const ol = document.getElementById("digest"); ol.textContent = "";
+  for (const it of e.items || []) {
+    const li = document.createElement("li");
+    const rk = document.createElement("span"); rk.className = "rk"; rk.textContent = it.rank;
+    const body = document.createElement("span"); body.textContent = it.title;
+    const sm = document.createElement("small"); sm.textContent = it.source + " - " + it.why; body.appendChild(sm);
+    const sc = document.createElement("span"); sc.className = "sc"; sc.textContent = it.score;
+    li.append(rk, body, sc); li.style.animationDelay = (it.rank * 60) + "ms"; ol.appendChild(li);
+  }
+}
+
+function onEvent(e) {
+  switch (e.kind) {
+    case "state": {
+      const n = nodes.get(e.node); if (!n) break;
+      n.state = e.state; n.restarts = e.restarts || n.restarts;
+      if (e.state === "crashed") { n.shake = 1; rings.push({ x: n.name, color: C.red, t: 0, max: 70 }); }
+      if (e.state === "idle" && e.label === "restarted") rings.push({ x: n.name, color: C.green, t: 0, max: 110 });
+      if (e.totals) setTotals(e.totals);
+      break;
+    }
+    case "pulse": {
+      const a = nodes.get(e.from), b = nodes.get(e.to); if (!a || !b) break;
+      pulses.push({ from: e.from, to: e.to, t: 0, speed: 0.9 + Math.random() * 0.5, label: e.label || "", bad: e.label === "crash" || e.label === "429" });
+      if (pulses.length > 400) pulses.shift();
+      break;
+    }
+    case "log": addLog(e); break;
+    case "tokens": case "run": if (e.totals) setTotals(e.totals); break;
+    case "digest": if (e.totals) setTotals(e.totals); renderDigest(e); break;
+  }
+}
+
+function connect() {
+  const dot = document.getElementById("conn"), txt = document.getElementById("connText");
+  const es = new EventSource("/api/events");
+  es.onopen = () => { dot.classList.add("live"); txt.textContent = "live"; };
+  es.onerror = () => { dot.classList.remove("live"); txt.textContent = "reconnecting"; };
+  es.onmessage = m => { try { onEvent(JSON.parse(m.data)); } catch (_) {} };
+}
+
+async function post(path) { try { await fetch(path, { method: "POST" }); } catch (_) {} }
+document.getElementById("bRun").onclick = () => post("/api/run");
+document.getElementById("bChaos").onclick = () => post("/api/chaos");
+document.getElementById("bThrottle").onclick = () => post("/api/throttle");
+
+function fmt(n) { return Math.round(n).toLocaleString("en-US"); }
+
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min((now - last) / 1000, 0.05); last = now;
+  ctx.clearRect(0, 0, W, H);
+  // faint grid
+  ctx.strokeStyle = "#13203a"; ctx.lineWidth = 1; ctx.globalAlpha = .55;
+  for (let x = 0; x < W; x += 44) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); }
+  for (let y = 0; y < H; y += 44) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
+  ctx.globalAlpha = 1;
+
+  for (const e of edges) {
+    const a = nodes.get(e.from), b = nodes.get(e.to); if (!a || !b) continue;
+    const p = px(a), q = px(b);
+    ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y);
+    if (e.kind === "supervise") { ctx.setLineDash([3, 6]); ctx.strokeStyle = "#a78bfa44"; ctx.lineWidth = 1; }
+    else { ctx.setLineDash([]); ctx.strokeStyle = "#3de6ff2a"; ctx.lineWidth = 1.2; }
+    ctx.stroke(); ctx.setLineDash([]);
+  }
+
+  // pulses
+  for (let i = pulses.length - 1; i >= 0; i--) {
+    const u = pulses[i]; u.t += dt * u.speed;
+    if (u.t >= 1) { pulses.splice(i, 1); continue; }
+    const a = px(nodes.get(u.from)), b = px(nodes.get(u.to));
+    const col = u.bad ? C.red : (nodes.get(u.to).Role === "model" || nodes.get(u.from).Role === "model" ? C.amber : C.cyan);
+    for (let k = 0; k < 7; k++) {
+      const tt = Math.max(0, u.t - k * 0.018);
+      const x = a.x + (b.x - a.x) * tt, y = a.y + (b.y - a.y) * tt;
+      ctx.globalAlpha = (1 - k / 7) * 0.9; ctx.fillStyle = col;
+      ctx.shadowColor = col; ctx.shadowBlur = k === 0 ? 14 : 0;
+      ctx.beginPath(); ctx.arc(x, y, k === 0 ? 3.4 : 2.4 - k * 0.2, 0, 7); ctx.fill();
+    }
+    ctx.globalAlpha = 1; ctx.shadowBlur = 0;
+    if (u.label && u.t > .35 && u.t < .8) {
+      const x = a.x + (b.x - a.x) * u.t, y = a.y + (b.y - a.y) * u.t;
+      ctx.font = "10px ui-monospace, Menlo, monospace"; ctx.fillStyle = col; ctx.globalAlpha = .85;
+      ctx.fillText(u.label, x + 7, y - 7); ctx.globalAlpha = 1;
+    }
+  }
+
+  // rings (crash shock and restart ripple)
+  for (let i = rings.length - 1; i >= 0; i--) {
+    const r = rings[i]; r.t += dt * (reduce ? 120 : 60);
+    if (r.t >= r.max) { rings.splice(i, 1); continue; }
+    const n = nodes.get(r.x); if (!n) { rings.splice(i, 1); continue; }
+    const p = px(n); const k = r.t / r.max;
+    ctx.strokeStyle = r.color; ctx.globalAlpha = (1 - k) * .8; ctx.lineWidth = 2.5 * (1 - k) + .5;
+    ctx.beginPath(); ctx.arc(p.x, p.y, nodeRadius(n) + k * 60, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;
+  }
+
+  // nodes
+  for (const n of nodes.values()) {
+    n.work += dt * 5; n.shake = Math.max(0, n.shake - dt * 1.4);
+    const p = px(n); let r = nodeRadius(n);
+    let x = p.x, y = p.y;
+    if (n.shake > 0 && !reduce) { x += Math.sin(n.work * 9) * 4 * n.shake; y += Math.cos(n.work * 11) * 3 * n.shake; }
+    const crashed = n.state === "crashed", working = n.state === "working";
+    const col = crashed ? C.red : ROLE[n.Role] || C.cyan;
+    if (working) r += Math.sin(n.work) * 1.8 + 1.5;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r * 3.2);
+    g.addColorStop(0, col + (working || crashed ? "88" : "33")); g.addColorStop(1, col + "00");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 3.2, 0, 7); ctx.fill();
+    ctx.shadowColor = col; ctx.shadowBlur = working || crashed ? 18 : 6;
+    ctx.fillStyle = "#0a1224"; ctx.strokeStyle = col; ctx.lineWidth = working || crashed ? 2.6 : 1.6;
+    ctx.beginPath();
+    if (n.Role === "sup") { ctx.rect(x - r, y - r, r * 2, r * 2); } else { ctx.arc(x, y, r, 0, 7); }
+    ctx.fill(); ctx.stroke(); ctx.shadowBlur = 0;
+    if (working && n.Role !== "sup") { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, r * .45, 0, 7); ctx.fill(); }
+    ctx.font = (n.Role === "scout" ? 10.5 : 11.5) + "px ui-sans-serif, -apple-system, Segoe UI, sans-serif";
+    ctx.fillStyle = crashed ? C.red : "#c9d7f5"; ctx.textAlign = "center";
+    ctx.fillText(n.Label, x, y + r + 14);
+    if (n.restarts > 0) { ctx.fillStyle = C.amber; ctx.font = "10px ui-monospace, Menlo, monospace"; ctx.fillText("restarts " + n.restarts, x, y + r + 26); }
+  }
+  ctx.textAlign = "start";
+
+  // animated counters
+  if (totals) {
+    const k = 1 - Math.pow(0.001, dt);
+    shown.tin += (totals.tokensIn + totals.tokensOut - shown.tin) * k;
+    shown.min += (totals.monoIn + totals.monoOut - shown.min) * k;
+    document.getElementById("tSwarm").textContent = fmt(shown.tin) + " tokens";
+    document.getElementById("tMono").textContent = fmt(shown.min) + " tokens";
+  }
+  requestAnimationFrame(frame);
+}
+
+(async function init() {
+  resize();
+  const s = await (await fetch("/api/snapshot")).json();
+  loadSnapshot(s);
+  connect();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
