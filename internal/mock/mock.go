@@ -33,6 +33,7 @@ type Headline struct {
 	Source  string
 	Title   string
 	Snippet string
+	Link    string // empty for fictional headlines
 }
 
 type Scored struct {
@@ -265,6 +266,9 @@ func DigestMarkdown(run int, top []Scored, degraded bool) string {
 	}
 	for i, s := range top {
 		fmt.Fprintf(&b, "## %d. %s\n\n%s\n\nSo what: %s (%s, score %d)\n\n", i+1, s.Title, s.Snippet, sentence(s.Why), s.Source, s.Score)
+		if s.Link != "" {
+			fmt.Fprintf(&b, "Source: %s\n\n", s.Link)
+		}
 	}
 	return b.String()
 }
@@ -288,7 +292,7 @@ func sentence(s string) string {
 func ToDigestItems(top []Scored) []events.DigestItem {
 	out := make([]events.DigestItem, len(top))
 	for i, s := range top {
-		out[i] = events.DigestItem{Rank: i + 1, Score: s.Score, Source: s.Source, Title: s.Title, Why: s.Why}
+		out[i] = events.DigestItem{Rank: i + 1, Score: s.Score, Source: s.Source, Title: s.Title, Why: s.Why, Link: s.Link}
 	}
 	return out
 }

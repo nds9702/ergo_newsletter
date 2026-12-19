@@ -8,6 +8,7 @@ import (
 // Node names double as registered Ergo process names.
 const (
 	NodeCron        = "cron"
+	NodeWeb         = "web" // where the news comes from: fictional generator or real RSS feeds
 	NodeCoordinator = "coordinator"
 	NodeChaos       = "chaos"
 	NodeAlerts      = "cron-alerts"
@@ -32,6 +33,7 @@ func Topology() events.Topology {
 	add(NodeCron, "cron 06:30", "trigger", 0.05, 0.30)
 	add(NodeCoordinator, "coordinator", "core", 0.20, 0.50)
 	add(NodeChaos, "chaos", "chaos", 0.05, 0.80)
+	add(NodeWeb, "news source", "web", 0.22, 0.24)
 	add(NodeAlerts, "cron-alerts", "alert", 0.20, 0.88)
 	add(NodeRootSup, "newsroom_sup", "sup", 0.20, 0.08)
 	add(NodeIngestSup, "ingest_sup", "sup", 0.40, 0.04)
@@ -42,6 +44,7 @@ func Topology() events.Topology {
 		add(s.Name, s.Name[len("scout-"):], "scout", 0.40, y)
 		edge(NodeIngestSup, s.Name, "supervise")
 		edge(NodeCoordinator, s.Name, "data")
+		edge(NodeWeb, s.Name, "data")
 		edge(s.Name, Analysts[i%2], "data")
 	}
 	add(Analysts[0], "analyst-1", "analyst", 0.64, 0.34)

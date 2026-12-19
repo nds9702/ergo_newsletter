@@ -1,43 +1,43 @@
 {
   "items.all": {
-    "chars": 20943,
-    "ergo": 5056,
-    "words": 3033
+    "chars": 20960,
+    "ergo": 5064,
+    "words": 3035
   },
   "items.editor": {
-    "chars": 5526,
-    "ergo": 1295,
-    "words": 843
+    "chars": 5543,
+    "ergo": 1303,
+    "words": 845
   },
   "items.scout-5g-network": {
-    "chars": 3419,
-    "ergo": 888,
-    "words": 506
+    "chars": 3436,
+    "ergo": 896,
+    "words": 508
   },
   "items.scout-ai-vendors": {
-    "chars": 3549,
-    "ergo": 831,
-    "words": 512
+    "chars": 3566,
+    "ergo": 839,
+    "words": 514
   },
   "items.scout-enterprise-it": {
-    "chars": 3384,
-    "ergo": 811,
-    "words": 491
+    "chars": 3401,
+    "ergo": 819,
+    "words": 493
   },
   "items.scout-eu-telco": {
-    "chars": 3719,
-    "ergo": 979,
-    "words": 570
+    "chars": 3736,
+    "ergo": 987,
+    "words": 572
   },
   "items.scout-regulation": {
-    "chars": 3249,
-    "ergo": 657,
-    "words": 444
+    "chars": 3266,
+    "ergo": 665,
+    "words": 446
   },
   "items.scout-swiss-market": {
-    "chars": 3618,
-    "ergo": 885,
-    "words": 510
+    "chars": 3635,
+    "ergo": 893,
+    "words": 512
   },
   "out.digest": {
     "chars": 2606,
@@ -75,18 +75,18 @@
     "words": 80
   },
   "sys.analyst": {
-    "chars": 518,
-    "ergo": 119,
-    "words": 76
+    "chars": 795,
+    "ergo": 177,
+    "words": 122
   },
   "sys.editor": {
-    "chars": 570,
-    "ergo": 121,
-    "words": 100
+    "chars": 828,
+    "ergo": 173,
+    "words": 142
   },
   "sys.monolith": {
-    "chars": 653,
-    "ergo": 130,
-    "words": 107
+    "chars": 896,
+    "ergo": 181,
+    "words": 146
   }
 }

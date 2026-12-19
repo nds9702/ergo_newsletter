@@ -48,6 +48,7 @@ type DigestItem struct {
 	Source string `json:"source"`
 	Title  string `json:"title"`
 	Why    string `json:"why"`
+	Link   string `json:"link,omitempty"` // http or https only; empty for fictional news
 }
 
 // Totals are running counters since the node started.
@@ -117,6 +118,8 @@ type ModeInfo struct {
 	Model     string  `json:"model,omitempty"`
 	Region    string  `json:"region,omitempty"`
 	BudgetUSD float64 `json:"budgetUSD,omitempty"`
+	News      string  `json:"news"` // "fictional" or "rss"
+	Feeds     int     `json:"feeds,omitempty"`
 }
 
 // Snapshot is the full state a new client needs to catch up.

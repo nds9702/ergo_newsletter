@@ -10,6 +10,7 @@ import (
 	"ergo.services/ergo/gen"
 
 	"github.com/nds9702/ergo_newsletter/internal/events"
+	"github.com/nds9702/ergo_newsletter/internal/feeds"
 	"github.com/nds9702/ergo_newsletter/internal/llm"
 	"github.com/nds9702/ergo_newsletter/internal/mock"
 )
@@ -103,10 +104,12 @@ type Options struct {
 	Deadline time.Duration  // editor waits this long for batches
 
 	// Model, when set, makes the analysts and the editor call a real model.
-	// The scouts still produce fictional headlines.
 	Model       llm.Client
 	CallTimeout time.Duration // upper bound for one live call including retries
 	BudgetUSD   float64       // shown on the dashboards; enforced by llm.WithBudget
+
+	// Feeds, when set, makes the scouts read real RSS and Atom feeds.
+	Feeds *feeds.Fetcher
 }
 
 // Newsroom is a running node plus its telemetry hub.
@@ -132,12 +135,20 @@ func Start(o Options) (*Newsroom, error) {
 		}
 	}
 	hub := events.NewHub(Topology())
-	env := &Env{Hub: hub, Speed: o.Speed, OutDir: o.OutDir, Deadline: o.Deadline, Model: o.Model, CallTimeout: o.CallTimeout}
+	env := &Env{Hub: hub, Speed: o.Speed, OutDir: o.OutDir, Deadline: o.Deadline, Model: o.Model, CallTimeout: o.CallTimeout, Feeds: o.Feeds}
+	mode := events.ModeInfo{News: "fictional"}
+	if o.Feeds != nil {
+		mode.News = "rss"
+		for _, s := range o.Feeds.Config().Sources {
+			mode.Feeds += len(s.Feeds)
+		}
+	}
 	if o.Model != nil {
 		i := o.Model.Info()
-		hub.SetMode(events.ModeInfo{Live: true, Provider: i.Provider, Model: i.ModelID, Region: i.Region, BudgetUSD: o.BudgetUSD})
+		mode.Live, mode.Provider, mode.Model, mode.Region, mode.BudgetUSD = true, i.Provider, i.ModelID, i.Region, o.BudgetUSD
 		env.Speed = 1 // real latency is real: never scale it
 	}
+	hub.SetMode(mode)
 
 	nopts := gen.NodeOptions{
 		Applications: []gen.ApplicationBehavior{createApplication(env)},

@@ -31,6 +31,7 @@ type MessageScored struct {
 	Run    int
 	Source string
 	Scored []mock.Scored
+	Seen   []mock.Headline // every item of the batch, scored or not, for the one-big-prompt estimate
 }
 
 // MessageBatchFailed tells the editor that one source's batch will never
@@ -38,6 +39,7 @@ type MessageScored struct {
 type MessageBatchFailed struct {
 	Run    int
 	Source string
+	Seen   []mock.Headline // items the failed batch held, if any (a failed fetch has none)
 }
 
 // MessageCrash makes an actor terminate abnormally (chaos engineering).
@@ -59,6 +61,7 @@ type messageModelDone struct {
 	Run    int
 	Source string
 	Scored []mock.Scored
+	Seen   []mock.Headline
 	In     int
 	Out    int
 }

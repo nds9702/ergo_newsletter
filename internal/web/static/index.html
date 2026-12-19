@@ -19,6 +19,7 @@
   h1 span { color: var(--cyan); }
   .badge { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; padding: 4px 10px; border-radius: 99px;
     border: 1px solid #ffc14d66; color: var(--amber); background: #ffc14d12; }
+  .badge.news { border-color: #3ddc9780; color: #3ddc97; background: #3ddc9712; }
   .badge.live { border-color: #ff4d6d99; color: var(--red); background: #ff4d6d14; animation: livepulse 2.4s infinite; }
   @keyframes livepulse { 50% { box-shadow: 0 0 16px #ff4d6d55; } }
   details.full { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 8px; font-size: 12px; }
@@ -73,6 +74,7 @@
 <header>
   <h1>ERGO <span>NEWSROOM</span></h1>
   <span class="badge" id="modeBadge">Mock mode: no model calls, no AWS key</span>
+  <span class="badge" id="newsBadge">News: fictional headlines</span>
   <div class="conn"><span id="conn" class="dot"></span><span id="connText">connecting</span></div>
 </header>
 <main>
@@ -144,7 +146,16 @@ const px = n => ({ x: 28 + n.X * (W - 56), y: 56 + n.Y * (H - 120) });
 function nodeRadius(n) { return ({ core: 15, editor: 15, model: 17, scout: 9, analyst: 12, sup: 8, output: 12, trigger: 10, chaos: 10, alert: 9 })[n.Role] || 9; }
 
 function applyMode(m) {
-  const b = document.getElementById("modeBadge"), n = document.getElementById("tokNote");
+  const b = document.getElementById("modeBadge"), n = document.getElementById("tokNote"), nb = document.getElementById("newsBadge");
+  if (m && m.news === "rss") {
+    nb.classList.add("news");
+    nb.textContent = "News: real RSS feeds (" + (m.feeds || 0) + ")";
+    nb.title = "The scouts download public RSS and Atom feeds. Only titles and short snippets are used; item text is untrusted and is shown as plain text.";
+  } else {
+    nb.classList.remove("news");
+    nb.textContent = "News: fictional headlines";
+    nb.title = "The scouts generate made-up headlines. Start with --news rss to read real feeds.";
+  }
   if (m && m.live) {
     b.classList.add("live");
     b.textContent = "LIVE: " + m.provider + " / " + m.model + " / " + m.region;
@@ -188,6 +199,10 @@ function addLog(e) {
   log.scrollTop = log.scrollHeight;
 }
 
+function safeLink(s) {
+  try { const u = new URL(String(s || "")); return (u.protocol === "https:" || u.protocol === "http:") ? u.href : ""; } catch (_) { return ""; }
+}
+
 function renderDigest(e) {
   const box = document.getElementById("fullBox"), pre = document.getElementById("fullText");
   pre.textContent = e.text || ""; box.hidden = !e.text; // textContent: model output is never parsed as HTML
@@ -195,7 +210,12 @@ function renderDigest(e) {
   for (const it of e.items || []) {
     const li = document.createElement("li");
     const rk = document.createElement("span"); rk.className = "rk"; rk.textContent = it.rank;
-    const body = document.createElement("span"); body.textContent = it.title;
+    const body = document.createElement("span");
+    const href = safeLink(it.link);
+    if (href) { // feed text is untrusted: only a parsed http(s) URL becomes a link, and the title is still set as text
+      const a = document.createElement("a"); a.textContent = it.title; a.href = href; a.target = "_blank"; a.rel = "noopener noreferrer";
+      body.appendChild(a);
+    } else body.textContent = it.title;
     const sm = document.createElement("small"); sm.textContent = it.source + " - " + it.why; body.appendChild(sm);
     const sc = document.createElement("span"); sc.className = "sc"; sc.textContent = it.score;
     li.append(rk, body, sc); li.style.animationDelay = (it.rank * 60) + "ms"; ol.appendChild(li);

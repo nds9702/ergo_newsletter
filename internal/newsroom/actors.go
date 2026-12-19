@@ -6,12 +6,14 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"ergo.services/ergo/act"
 	"ergo.services/ergo/gen"
 
 	"github.com/nds9702/ergo_newsletter/internal/events"
+	"github.com/nds9702/ergo_newsletter/internal/feeds"
 	"github.com/nds9702/ergo_newsletter/internal/llm"
 	"github.com/nds9702/ergo_newsletter/internal/mock"
 	"github.com/nds9702/ergo_newsletter/internal/prompts"
@@ -29,6 +31,18 @@ type Env struct {
 	// Model is the real language model. Nil means mock mode: no calls are made.
 	Model       llm.Client
 	CallTimeout time.Duration // upper bound for one live call including retries
+
+	// Feeds, when set, makes the scouts read real RSS and Atom feeds instead of
+	// inventing fictional headlines. It is independent of Model.
+	Feeds       *feeds.Fetcher
+	FeedTimeout time.Duration // upper bound for one source's downloads
+}
+
+func (e *Env) feedTimeout() time.Duration {
+	if e.FeedTimeout > 0 {
+		return e.FeedTimeout
+	}
+	return 45 * time.Second
 }
 
 func (e *Env) callTimeout() time.Duration {
@@ -147,6 +161,10 @@ func (s *scout) HandleMessage(from gen.PID, message any) error {
 	case MessageFetch:
 		s.inflight++
 		s.hub().SetState(s.name, events.StateWorking)
+		if s.env.Feeds != nil {
+			s.fetchFeeds(m.Run)
+			return nil
+		}
 		n := 16
 		for _, src := range mock.Sources {
 			if src.Name == s.name {
@@ -158,17 +176,71 @@ func (s *scout) HandleMessage(from gen.PID, message any) error {
 		s.after(latency, messageFetched{Run: m.Run, Items: items})
 	case messageFetched:
 		s.inflight--
-		analyst := Analysts[sourceIndex(s.name)%len(Analysts)]
-		if err := s.Send(gen.Atom(analyst), MessageBatch{Run: m.Run, Source: s.name, Items: m.Items}); err != nil {
-			s.hub().Logf("warning", s.name, "cannot reach %s: %v", analyst, err)
-		} else {
-			s.hub().Pulse(s.name, analyst, fmt.Sprintf("%d items", len(m.Items)))
-		}
-		if s.inflight <= 0 {
-			s.hub().SetState(s.name, events.StateIdle)
-		}
+		s.hub().Pulse(NodeWeb, s.name, fmt.Sprintf("%d items", len(m.Items)))
+		s.deliver(m.Run, m.Items)
+	case messageFeed:
+		s.inflight--
+		s.feedDone(m)
 	}
 	return nil
+}
+
+// fetchFeeds starts the download of this scout's feeds in a meta process.
+func (s *scout) fetchFeeds(run int) {
+	src := strings.TrimPrefix(s.name, "scout-")
+	if _, err := s.SpawnMeta(&feedCall{fetcher: s.env.Feeds, source: src, run: run, timeout: s.env.feedTimeout()}, gen.MetaOptions{}); err != nil {
+		s.inflight--
+		s.hub().Logf("error", s.name, "cannot start the feed download: %v", err)
+		s.loseBatch(run)
+		return
+	}
+	s.hub().Pulse(s.name, NodeWeb, "GET")
+}
+
+// feedDone turns downloaded items into a batch for an analyst. A source whose
+// feeds all failed loses its batch: the editor is told at once and publishes a
+// degraded briefing without waiting for its deadline.
+func (s *scout) feedDone(m messageFeed) {
+	h := s.hub()
+	for _, w := range m.Warnings {
+		h.Logf("warning", s.name, "feed skipped: %s", w)
+	}
+	if m.Err != nil {
+		h.Logf("error", s.name, "no news from this source: %v", m.Err)
+		h.Pulse(s.name, NodeWeb, "error")
+		s.loseBatch(m.Run)
+		return
+	}
+	src := strings.TrimPrefix(s.name, "scout-")
+	heads := make([]mock.Headline, len(m.Items))
+	for i, it := range m.Items {
+		heads[i] = mock.Headline{ID: fmt.Sprintf("%s-%02d-r%d", src, i+1, m.Run), Source: src, Title: it.Title, Snippet: it.Snippet, Link: it.Link}
+	}
+	h.Pulse(NodeWeb, s.name, fmt.Sprintf("%d items", len(heads)))
+	s.deliver(m.Run, heads)
+}
+
+// loseBatch tells the editor this source will not report.
+func (s *scout) loseBatch(run int) {
+	if err := s.Send(gen.Atom(NodeEditor), MessageBatchFailed{Run: run, Source: s.name}); err != nil {
+		s.hub().Logf("warning", s.name, "cannot reach editor: %v", err)
+	}
+	if s.inflight <= 0 {
+		s.hub().SetState(s.name, events.StateIdle)
+	}
+}
+
+// deliver hands a batch to this source's analyst.
+func (s *scout) deliver(run int, items []mock.Headline) {
+	analyst := Analysts[sourceIndex(s.name)%len(Analysts)]
+	if err := s.Send(gen.Atom(analyst), MessageBatch{Run: run, Source: s.name, Items: items}); err != nil {
+		s.hub().Logf("warning", s.name, "cannot reach %s: %v", analyst, err)
+	} else {
+		s.hub().Pulse(s.name, analyst, fmt.Sprintf("%d items", len(items)))
+	}
+	if s.inflight <= 0 {
+		s.hub().SetState(s.name, events.StateIdle)
+	}
 }
 
 func sourceIndex(name string) int {
@@ -219,14 +291,14 @@ func (a *analyst) HandleMessage(from gen.PID, message any) error {
 		// Ergo-1.0 on Bedrock streams at about 400 output tokens per second.
 		latency := 250*time.Millisecond + time.Duration(float64(out)/400*float64(time.Second))
 		h.Pulse(a.name, NodeBedrock, fmt.Sprintf("%d tok in", in))
-		a.after(latency, messageModelDone{Run: m.Run, Source: m.Source, Scored: scored, In: in, Out: out})
+		a.after(latency, messageModelDone{Run: m.Run, Source: m.Source, Scored: scored, Seen: m.Items, In: in, Out: out})
 	case messageLive:
 		a.liveDone(m)
 	case messageModelDone:
 		a.inflight--
 		h.Pulse(NodeBedrock, a.name, fmt.Sprintf("%d tok out", m.Out))
 		h.Tokens(a.name, m.In, m.Out)
-		if err := a.Send(gen.Atom(NodeEditor), MessageScored{Run: m.Run, Source: m.Source, Scored: m.Scored}); err != nil {
+		if err := a.Send(gen.Atom(NodeEditor), MessageScored{Run: m.Run, Source: m.Source, Scored: m.Scored, Seen: m.Seen}); err != nil {
 			h.Logf("warning", a.name, "cannot reach editor: %v", err)
 		} else {
 			h.Pulse(a.name, NodeEditor, "scores")
@@ -245,7 +317,7 @@ func (a *analyst) liveBatch(m MessageBatch) {
 	req := llm.Request{System: prompts.SystemAnalyst, User: prompts.ItemsBlock(mock.ToPromptItems(m.Items)), MaxTokens: 4000}
 	if err := a.callModel(req, messageLive{Kind: "analyst", Run: m.Run, Source: m.Source, Items: m.Items}); err != nil {
 		h.Logf("error", a.name, "cannot start model call for %s: %v", m.Source, err)
-		a.lose(m.Run, m.Source)
+		a.lose(m.Run, m.Source, m.Items)
 		return
 	}
 	a.inflight++
@@ -254,8 +326,8 @@ func (a *analyst) liveBatch(m MessageBatch) {
 }
 
 // lose tells the editor a batch is gone, so it can stop waiting for it.
-func (a *analyst) lose(run int, source string) {
-	if err := a.Send(gen.Atom(NodeEditor), MessageBatchFailed{Run: run, Source: source}); err != nil {
+func (a *analyst) lose(run int, source string, seen []mock.Headline) {
+	if err := a.Send(gen.Atom(NodeEditor), MessageBatchFailed{Run: run, Source: source, Seen: seen}); err != nil {
 		a.hub().Logf("warning", a.name, "cannot reach editor: %v", err)
 	}
 }
@@ -276,7 +348,7 @@ func (a *analyst) liveDone(m messageLive) {
 	if m.Err != nil {
 		h.Pulse(NodeBedrock, a.name, "error")
 		h.Logf("error", a.name, "model call for %s failed: %v", m.Source, m.Err)
-		a.lose(m.Run, m.Source)
+		a.lose(m.Run, m.Source, m.Items)
 		return
 	}
 	h.Pulse(NodeBedrock, a.name, fmt.Sprintf("%d tok out", m.Resp.OutTokens))
@@ -285,13 +357,13 @@ func (a *analyst) liveDone(m messageLive) {
 	scored, dropped := parseScores(m.Resp.Text, m.Items)
 	if len(scored) == 0 {
 		h.Logf("error", a.name, "model reply for %s held no usable scores (stop reason %q); batch lost", m.Source, m.Resp.StopReason)
-		a.lose(m.Run, m.Source)
+		a.lose(m.Run, m.Source, m.Items)
 		return
 	}
 	if dropped > 0 {
 		h.Logf("warning", a.name, "%d of %d items from %s had no usable score and were left out", dropped, len(m.Items), m.Source)
 	}
-	if err := a.Send(gen.Atom(NodeEditor), MessageScored{Run: m.Run, Source: m.Source, Scored: scored}); err != nil {
+	if err := a.Send(gen.Atom(NodeEditor), MessageScored{Run: m.Run, Source: m.Source, Scored: scored, Seen: m.Items}); err != nil {
 		h.Logf("warning", a.name, "cannot reach editor: %v", err)
 		return
 	}
@@ -305,6 +377,7 @@ type runState struct {
 	got      int // batches accounted for, whether scored or lost
 	lost     int
 	scored   []mock.Scored
+	seen     []mock.Headline // every item that reached an analyst, for the one-big-prompt estimate
 	done     bool
 	cancel   gen.CancelFunc
 }
@@ -339,6 +412,7 @@ func (e *editor) HandleMessage(from gen.PID, message any) error {
 		}
 		rs.got++
 		rs.scored = append(rs.scored, m.Scored...)
+		rs.seen = append(rs.seen, m.Seen...)
 		h.SetState(e.name, events.StateWorking)
 		if rs.got >= rs.expected {
 			e.finish(m.Run, rs, rs.lost > 0)
@@ -350,6 +424,7 @@ func (e *editor) HandleMessage(from gen.PID, message any) error {
 		}
 		rs.got++
 		rs.lost++
+		rs.seen = append(rs.seen, m.Seen...)
 		h.Logf("warning", e.name, "batch from %s will not arrive (%d of %d accounted for)", m.Source, rs.got, rs.expected)
 		if rs.got >= rs.expected {
 			e.finish(m.Run, rs, true)
@@ -381,8 +456,8 @@ func (e *editor) publish(run int, top []mock.Scored, md string, degraded bool) {
 		}
 	}
 	var all []mock.Headline
-	for _, s := range mock.Sources {
-		all = append(all, mock.Generate(s.Name, run, s.Items)...)
+	if rs, ok := e.runs[run]; ok {
+		all = rs.seen
 	}
 	monoIn, monoOut := mock.MonolithTokens(all, run)
 	h.Pulse(e.name, NodeDigest, fmt.Sprintf("run %d", run))
@@ -398,8 +473,9 @@ func (e *editor) finish(run int, rs *runState, degraded bool) {
 	if rs.cancel != nil {
 		rs.cancel()
 	}
-	top := mock.TopN(rs.scored, 10)
-	candidates := mock.TopN(rs.scored, 20)
+	scored := dedupeScored(rs.scored)
+	top := mock.TopN(scored, 10)
+	candidates := mock.TopN(scored, 20)
 	h.SetState(e.name, events.StateWorking)
 
 	if e.env.Model != nil {
@@ -493,4 +569,47 @@ func (a *alerts) HandleMessage(from gen.PID, message any) error {
 func logUsage(h *events.Hub, who, what string, r llm.Response) {
 	h.Logf("info", who, "usage: %s %d in, %d out (cache read %d, write %d), reasoning %d chars, stop %q, %d attempt(s), %.1fs",
 		what, r.InTokens, r.OutTokens, r.CacheRead, r.CacheWrite, r.ReasoningChars, r.StopReason, r.Attempts, r.Latency.Seconds())
+}
+
+// dedupeScored drops items that two sources both carry (the same link, or the
+// same title ignoring case and punctuation), keeping the higher score. Feeds of
+// one publisher often overlap, and a briefing should not list a story twice.
+func dedupeScored(in []mock.Scored) []mock.Scored {
+	best := map[string]int{} // key -> index in out
+	var out []mock.Scored
+	for _, s := range in {
+		keys := []string{"t:" + titleKey(s.Title)}
+		if s.Link != "" {
+			keys = append(keys, "l:"+s.Link)
+		}
+		idx := -1
+		for _, k := range keys {
+			if i, ok := best[k]; ok {
+				idx = i
+				break
+			}
+		}
+		if idx >= 0 {
+			if s.Score > out[idx].Score {
+				out[idx] = s
+			}
+		} else {
+			out = append(out, s)
+			idx = len(out) - 1
+		}
+		for _, k := range keys {
+			best[k] = idx
+		}
+	}
+	return out
+}
+
+func titleKey(s string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(s) {
+		if r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r > 127 {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
 }

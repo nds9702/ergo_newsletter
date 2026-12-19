@@ -136,10 +136,17 @@ func (m *Model) apply(e events.Event) {
 
 // modeLine is the header badge: mock mode is amber and quiet, live mode is red.
 func (m *Model) modeLine() string {
-	if md := m.snap.Mode; md.Live {
-		return lipgloss.NewStyle().Foreground(cRed).Bold(true).Render(fmt.Sprintf("LIVE: %s / %s / %s", md.Provider, md.Model, md.Region))
+	md := m.snap.Mode
+	var s string
+	if md.Live {
+		s = lipgloss.NewStyle().Foreground(cRed).Bold(true).Render(fmt.Sprintf("LIVE: %s / %s / %s", md.Provider, md.Model, md.Region))
+	} else {
+		s = lipgloss.NewStyle().Foreground(cAmber).Render("mock mode: no model calls, no AWS key")
 	}
-	return lipgloss.NewStyle().Foreground(cAmber).Render("mock mode: no model calls, no AWS key")
+	if md.News == "rss" {
+		return s + "  " + lipgloss.NewStyle().Foreground(cGreen).Bold(true).Render(fmt.Sprintf("news: %d real RSS feeds", md.Feeds))
+	}
+	return s + "  " + lipgloss.NewStyle().Foreground(cAmber).Render("news: fictional")
 }
 
 func (m *Model) modelLabel() string {

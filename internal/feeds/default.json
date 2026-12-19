@@ -1,0 +1,49 @@
+{
+  "maxAgeDays": 7,
+  "sources": {
+    "eu-telco": {
+      "feeds": [
+        "https://www.lightreading.com/rss.xml",
+        "https://www.telecomlead.com/feed",
+        "https://www.developingtelecoms.com/?format=feed&type=rss"
+      ]
+    },
+    "ai-vendors": {
+      "feeds": [
+        "https://aws.amazon.com/blogs/machine-learning/feed/",
+        "https://huggingface.co/blog/feed.xml",
+        "https://blog.google/technology/ai/rss/",
+        "https://openai.com/news/rss.xml",
+        "https://www.technologyreview.com/topic/artificial-intelligence/feed"
+      ]
+    },
+    "swiss-market": {
+      "feeds": [
+        "https://www.nzz.ch/technologie.rss",
+        "https://www.nzz.ch/wirtschaft.rss",
+        "https://www.netzwoche.ch/rss.xml"
+      ]
+    },
+    "5g-network": {
+      "feeds": [
+        "https://www.rcrwireless.com/feed",
+        "https://www.telecomlead.com/category/5g/feed",
+        "https://www.gsma.com/newsroom/feed/"
+      ]
+    },
+    "enterprise-it": {
+      "feeds": [
+        "https://www.theregister.com/headlines.atom",
+        "https://www.infoq.com/feed/",
+        "https://www.cio.com/feed/",
+        "https://www.computerweekly.com/rss/Latest-IT-news.xml"
+      ]
+    },
+    "regulation": {
+      "feeds": [
+        "https://edpb.europa.eu/feed/news_en",
+        "https://digital-strategy.ec.europa.eu/en/rss.xml"
+      ]
+    }
+  }
+}
