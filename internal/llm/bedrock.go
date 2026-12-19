@@ -296,8 +296,10 @@ func (b *Bedrock) apiError(res *http.Response, data []byte) error {
 	switch {
 	case (res.StatusCode == 401 || res.StatusCode == 403) && (strings.Contains(low, "being verified") || strings.Contains(low, "account verification")):
 		e.Hint = "this is about your AWS account, not the key: the account is still being verified. AWS says verification normally takes under 2 hours; if it lasts longer, write to aws-verification@amazon.com. Try again later"
+	case (res.StatusCode == 401 || res.StatusCode == 403) && (strings.Contains(low, "not available for this account") || strings.Contains(low, "not authorized to access this model") || strings.Contains(low, "access to this model")):
+		e.Hint = "AWS read your key and still refused: this account is not allowed to use this model, which is about the account, not the key. Check the model in the Amazon Bedrock console (Model catalog, same Region), the account's verification status and any use-case or subscription step it asks for; otherwise ask AWS Support. Changing the key will not help; a different Region may behave differently"
 	case res.StatusCode == 401 || res.StatusCode == 403:
-		e.Hint = "the API key was refused: short-term keys expire after 12 hours and only work in the Region they were created in; long-term keys need bedrock:InvokeModel permission. Check AWS_BEARER_TOKEN_BEDROCK and AWS_REGION"
+		e.Hint = "AWS refused the request. If the message above does not say otherwise, check the key: short-term keys expire after 12 hours and only work in the Region they were created in; long-term keys need bedrock:InvokeModel permission. Check AWS_BEARER_TOKEN_BEDROCK and AWS_REGION"
 	case res.StatusCode == 404 || (res.StatusCode == 400 && strings.Contains(strings.ToLower(msg), "model")):
 		e.Hint = "this model id is not available from this Region. Ergo-1.0 is served only through cross-Region profiles: global.amazon.ergo-1.0 works from eu-central-1, eu-central-2 and most other Regions, us.amazon.ergo-1.0 only from us-east-1, us-east-2, us-west-1 and us-west-2"
 	case res.StatusCode == 429:

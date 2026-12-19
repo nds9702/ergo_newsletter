@@ -327,6 +327,36 @@ func TestAccountVerificationHintIsNotAboutTheKey(t *testing.T) {
 	}
 }
 
+func TestModelNotAvailableForAccountIsNotBlamedOnTheKey(t *testing.T) {
+	b, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("x-amzn-ErrorType", "AccessDeniedException")
+		w.WriteHeader(403)
+		fmt.Fprint(w, `{"message":"amazon.ergo-1.0 is not available for this account. You can explore other available models on Amazon Bedrock."}`)
+	}, nil)
+	_, err := b.Complete(context.Background(), Request{User: "x"})
+	if err == nil {
+		t.Fatal("want an error")
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "not the key") || !strings.Contains(msg, "Model catalog") {
+		t.Errorf("hint should point at the account and the model catalog: %v", msg)
+	}
+	if strings.Contains(msg, "API key was refused") || strings.Contains(msg, "short-term keys expire") {
+		t.Errorf("must not blame the key: %v", msg)
+	}
+}
+
+func TestPlain403StillSuggestsCheckingTheKey(t *testing.T) {
+	b, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(403)
+		fmt.Fprint(w, `{"message":"The security token included in the request is invalid."}`)
+	}, nil)
+	_, err := b.Complete(context.Background(), Request{User: "x"})
+	if err == nil || !strings.Contains(err.Error(), "check the key") {
+		t.Fatalf("a generic 403 should still point at the key: %v", err)
+	}
+}
+
 func TestResponseCarriesUsageDiagnostics(t *testing.T) {
 	b, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		time.Sleep(15 * time.Millisecond)
